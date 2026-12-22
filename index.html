@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>DA50 Performance</title>
+<meta name="claude:search" content="Takeoff, climb and landing performance calculator for the Diamond DA50, a design prototype with demo values. Tabs for aircraft loading, takeoff, landing and settings; a runway drawing shows start point, ground run, distance and reserve, and a climb table lists gradients by altitude. Made for phone and tablet.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DA50 Perf"><meta name="theme-color" content="#101214">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-180.png"><link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./src/style.css"></head><body>
+<header><div class="wrap"><nav><button data-tab="aircraft">Aircraft</button><button data-tab="takeoff">Takeoff</button><button data-tab="landing">Landing</button><button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button></nav>
+<p id="sum"></p></div></header>
+<main class="wrap"><p class="demo" id="demo">Design draft with invented performance values. Do not use for flight.</p>
+<div id="tab-aircraft" class="tab">
+  <section><h2>Mass</h2><div class="outs"><div><span>Takeoff mass</span><b id="w-tom"></b></div><div><span>Remaining</span><b id="w-rem"></b></div><div><span>Fuel</span><b id="w-fuel"></b></div><div><span>Load</span><b id="w-load"></b></div></div><div class="bar"><i id="w-bar"></i></div><p class="msg" id="w-msg"></p></section>
+  <section><h2>Presets</h2><div class="chips" id="presets"></div><div class="row" id="saverow" hidden><input id="presetname" type="text" placeholder="Preset name" aria-label="Preset name" maxlength="18"><button class="pri" id="presetsave">Save</button></div></section>
+  <section><h2>Fuel</h2><div class="step"><button data-step="-1" aria-label="Less fuel">−</button><label><input id="fuel" inputmode="decimal" aria-label="Fuel in gallons"><em>gal</em></label><button data-step="1" aria-label="More fuel">+</button><output id="fuelkg"></output></div><div class="chips" id="fuelchips"></div></section>
+  <section><h2>Seats and baggage</h2><p class="hint">Tap a name to switch between empty and its standard weight.</p><div id="seats"></div></section>
+  <section><h2>Empty mass</h2><label class="f"><span>From your weighing report</span><input id="empty" inputmode="decimal"><em>kg</em></label><p class="hint warn" id="emptyhint">1450 kg is the manufacturer's figure without options. Enter your aircraft's value.</p><p class="hint">Mass only. Centre of gravity is not checked.</p></section>
+</div>
+<div id="tab-takeoff" class="tab">
+  <section><h2>Airport</h2>
+    <div class="grid"><div class="f cell2"><span><label for="t-ap">Airport</label></span><input id="t-ap" type="text" placeholder="ICAO or name" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button id="t-gps" class="ic" aria-label="Find airport by location"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button></div>
+      <div class="full" id="t-hits"></div><p class="hint full" id="t-apmsg" role="status"></p>
+      <label class="f cell2"><span>Runway</span><select id="t-rw"></select></label>
+      <label class="f"><span>Direction, mag</span><input id="t-dir" inputmode="numeric"><em>°</em></label>
+      <label class="f"><span>TORA, full length</span><input id="t-len" inputmode="numeric"><em>m</em></label>
+      <label class="f"><span>Elevation</span><input id="t-elev" inputmode="numeric"><em>ft</em></label>
+      <label class="f"><span>Slope up</span><input id="t-slope" inputmode="decimal"><em>%</em><button type="button" class="ic" id="t-slneg" aria-label="Change sign of slope">±</button></label></div>
+    <p class="hint" id="t-rwmsg"></p>
+    <div class="seg" role="group" aria-label="Start point"><button id="t-full">Full length</button><button id="t-ix">Intersection</button></div>
+    <div id="t-ixbox"><div class="chips" id="t-ixchips"></div><div class="grid"><label class="f"><span>Intersection</span><input id="t-ixname" type="text" autocapitalize="characters" autocomplete="off" maxlength="6" placeholder="B"></label><label class="f"><span>TORA from here</span><input id="t-ixtora" inputmode="numeric"><em>m</em></label><div class="cell2" style="align-self:end"><button id="t-ixsave" class="wide">Remember for this runway</button></div></div></div>
+    <h3>Surface</h3><div class="seg four" id="t-grass" role="group" aria-label="Surface"></div>
+    <div class="checks" id="t-gopt"><label><input type="checkbox" id="t-wet">Grass wet</label><label><input type="checkbox" id="t-soft">Soft ground</label></div>
+    <p class="hint">Takeoff on grass longer than 25 cm is not recommended.</p></section>
+  <section><h2>Weather</h2>
+    <label class="f"><span id="t-mlab">METAR</span><textarea id="t-metar" rows="2" placeholder="Loads with the airport, or paste one here" autocapitalize="characters" spellcheck="false"></textarea></label>
+    <p class="hint" id="t-mmsg" role="status"></p><button class="pri wide" id="t-fill">Fill from METAR</button>
+    <div class="grid"><label class="f"><span>Wind, mag</span><input id="t-wind" inputmode="numeric" placeholder="240/08"><em>kt</em></label>
+      <label class="f"><span>QNH</span><input id="t-qnh" inputmode="numeric"><em>hPa</em></label>
+      <label class="f"><span>Temperature</span><input id="t-oat" inputmode="decimal"><em>°C</em><button type="button" class="ic" id="t-neg" aria-label="Change sign of temperature">±</button></label>
+      <div class="read"><span>Density altitude</span><b id="t-da"></b></div></div>
+    <p class="hint" id="t-wmsg"></p>
+    <div class="grid live" id="t-live"><div class="f"><span id="t-hl"></span><input id="t-head" inputmode="decimal" aria-labelledby="t-hl"><em>kt</em><button type="button" id="t-hflip" class="ic"></button></div>
+      <div class="f"><span>Crosswind</span><input id="t-cross" inputmode="decimal" aria-label="Crosswind"><em>kt</em><button type="button" id="t-xflip" class="ic"></button></div>
+      <div class="read"><span>Takeoff mass</span><b id="t-mass"></b></div><div class="read"><span>VR / V50</span><b id="t-vr"></b></div></div>
+    <p class="hint" id="t-cmsg"></p><button id="t-back" class="wide">Use wind field again</button></section>
+  <section><h2>Takeoff</h2><p class="start" id="t-title"></p>
+    <div class="strip" id="t-strip" role="img"></div><div class="outs"><div><span>T/O run</span><b id="t-o1"></b></div><div><span>T/O distance</span><b id="t-o2"></b></div><div><span>Reserve</span><b id="t-o3"></b></div><div><span>Height at DER</span><b id="t-o4"></b></div></div><p class="msg" id="t-msg" role="status"></p></section>
+  <section><h2>Climb</h2>
+    <h3>View</h3><div class="seg" id="c-view"></div>
+    <div class="opts"><div><h3>Wind</h3><div class="seg" id="c-model"></div></div><div><h3>Values</h3><div class="seg" id="c-total"></div></div><div id="c-unitbox"><h3>Gradient unit</h3><div class="seg" id="c-unit"></div></div><div id="c-derbox"><h3>Gradient from DER</h3><div class="seg" id="c-der"></div></div></div>
+    <div id="c-speedbox"><h3>Climb speed</h3><div class="seg" id="c-speed"></div></div>
+    <table id="c-table"><thead id="c-head"></thead><tbody id="c-body"></tbody></table><p class="hint" id="c-msg"></p></section>
+</div>
+<div id="tab-landing" class="tab">
+  <section><h2>Airport</h2>
+    <div class="grid"><div class="f cell2"><span><label for="l-ap">Airport</label></span><input id="l-ap" type="text" placeholder="ICAO or name" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button id="l-gps" class="ic" aria-label="Find airport by location"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button></div>
+      <div class="full" id="l-hits"></div><p class="hint full" id="l-apmsg" role="status"></p>
+      <label class="f cell2"><span>Runway</span><select id="l-rw"></select></label>
+      <label class="f"><span>Direction, mag</span><input id="l-dir" inputmode="numeric"><em>°</em></label>
+      <label class="f"><span>LDA</span><input id="l-len" inputmode="numeric"><em>m</em></label>
+      <label class="f"><span>Elevation</span><input id="l-elev" inputmode="numeric"><em>ft</em></label>
+      <label class="f"><span>Slope up</span><input id="l-slope" inputmode="decimal"><em>%</em><button type="button" class="ic" id="l-slneg" aria-label="Change sign of slope">±</button></label></div>
+    <p class="hint" id="l-rwmsg"></p>
+    <h3>Surface</h3><div class="seg four" id="l-grass" role="group" aria-label="Surface"></div>
+    <div class="checks" id="l-gopt"><label><input type="checkbox" id="l-wet">Grass wet</label><label><input type="checkbox" id="l-soft">Soft ground</label></div>
+    <p class="hint">Landing on grass longer than 25 cm is not recommended.</p></section>
+  <section><h2>Weather</h2>
+    <label class="f"><span id="l-mlab">METAR</span><textarea id="l-metar" rows="2" placeholder="Loads with the airport, or paste one here" autocapitalize="characters" spellcheck="false"></textarea></label>
+    <p class="hint" id="l-mmsg" role="status"></p><button class="pri wide" id="l-fill">Fill from METAR</button>
+    <div class="grid"><label class="f"><span>Wind, mag</span><input id="l-wind" inputmode="numeric" placeholder="240/08"><em>kt</em></label>
+      <label class="f"><span>QNH</span><input id="l-qnh" inputmode="numeric"><em>hPa</em></label>
+      <label class="f"><span>Temperature</span><input id="l-oat" inputmode="decimal"><em>°C</em><button type="button" class="ic" id="l-neg" aria-label="Change sign of temperature">±</button></label>
+      <label class="f"><span>Fuel burned en route</span><input id="burn" inputmode="decimal"><em>gal</em></label><div class="read"><span>Density altitude</span><b id="l-da"></b></div></div>
+    <p class="hint" id="l-wmsg"></p>
+    <div class="grid live" id="l-live"><div class="f"><span id="l-hl"></span><input id="l-head" inputmode="decimal" aria-labelledby="l-hl"><em>kt</em><button type="button" id="l-hflip" class="ic"></button></div>
+      <div class="f"><span>Crosswind</span><input id="l-cross" inputmode="decimal" aria-label="Crosswind"><em>kt</em><button type="button" id="l-xflip" class="ic"></button></div>
+      <div class="read"><span>Landing mass</span><b id="l-mass"></b></div></div>
+    <p class="hint" id="l-cmsg"></p><button id="l-back" class="wide">Use wind field again</button></section>
+  <section><h2>Landing</h2><p class="start" id="l-title"></p>
+    <div class="strip" id="l-strip" role="img"></div><div class="outs"><div><span>Ground roll</span><b id="l-o1"></b></div><div><span>Landing distance</span><b id="l-o2"></b></div><div><span>Reserve</span><b id="l-o3"></b></div><div><span>Vref</span><b id="l-o4"></b></div></div><p class="msg" id="l-msg" role="status"></p></section>
+</div>
+<div id="tab-settings" class="tab">
+  <section><h2>Safety factors</h2><div class="grid"><label class="f"><span>Takeoff distance</span><input id="ft" inputmode="decimal"><em>×</em></label><label class="f"><span>Landing distance</span><input id="fl" inputmode="decimal"><em>×</em></label></div><p class="hint">The factor is applied to the distance over 50 ft and compared with TORA or LDA. It sets the colour of the result.</p></section>
+  <section><h2>METAR</h2><label class="f"><span>CheckWX API key, stored on this device only</span><input id="apikey" type="password" autocomplete="off"></label><p class="hint">Get a free key at checkwxapi.com. Without one, paste the METAR text.</p></section>
+  <section><h2>Data</h2><p id="data"></p></section>
+</div></main>
+<script type="module" src="./src/main.ts"></script></body></html>

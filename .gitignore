@@ -1,0 +1,5 @@
+node_modules
+dist
+docs/afm/
+.DS_Store
+.claude/
