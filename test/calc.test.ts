@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAL_KG, climbAt, climbTable, heading, heightAtDer, landing, lookup, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
+import { GAL_KG, climbAt, climbTable, heading, heightAtDer, landing, lookup, parseWind, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
 import { parseMetar, metarTime } from '../src/metar';
 import { perf } from '../src/perfdata';
 const x: Cond = { mass: 1900, elev: 1300, qnh: 1013.25, oat: 15, head: 0, cross: 0, slope: 0, grass: 0, wet: false, soft: false };
@@ -13,6 +13,11 @@ describe('atmosphere and wind', () => {
     expect(wholeComps(-0.3, 0)).toMatchObject({ tail: true, head: 1, cross: 0 });
     const w = wind(160, 10, 250); // pure crosswind, no float noise turned into a knot
     expect(wholeComps(w.head, w.cross)).toEqual({ tail: false, left: true, head: 0, cross: 10 });
+  });
+  it('wind entry', () => {
+    expect(parseWind('240/8')).toEqual({ vrb: false, dir: 240, kt: 8 }); expect(parseWind('VRB/03')).toMatchObject({ vrb: true, kt: 3 });
+    expect(parseWind('000/00')).toMatchObject({ kt: 0 }); expect(parseWind('360/08')).toMatchObject({ dir: 360 });
+    for (const s of ['000/08', '/08', '240/', '24/08', '400/08', '']) expect(parseWind(s)).toBeNull();
   });
   it('heading shorthand', () => { expect(heading('25')).toBe(250); expect(heading('07')).toBe(70); expect(heading('072')).toBe(72); expect(heading('400')).toBeNaN(); });
   it('fuel', () => expect(49 * GAL_KG).toBeCloseTo(149.1, 0));

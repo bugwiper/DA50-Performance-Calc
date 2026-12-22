@@ -35,7 +35,8 @@
   <section><h2>Weather</h2>
     <label class="f"><span id="t-mlab">METAR</span><textarea id="t-metar" rows="2" placeholder="Loads with the airport, or paste one here" autocapitalize="characters" spellcheck="false"></textarea></label>
     <p class="hint" id="t-mmsg" role="status"></p><button class="pri wide" id="t-fill">Fill from METAR</button>
-    <div class="grid"><label class="f"><span>Wind, mag</span><input id="t-wind" inputmode="numeric" placeholder="240/08"><em>kt</em></label>
+    <div class="grid"><div class="f"><span><label for="t-wdir">Wind from, mag</label></span><input id="t-wdir" inputmode="numeric" autocomplete="off" placeholder="240"><em>°</em><button type="button" class="ic" id="t-vrb">VRB</button></div>
+      <label class="f"><span>Wind speed</span><input id="t-wkt" inputmode="numeric" autocomplete="off" placeholder="8"><em>kt</em></label>
       <label class="f"><span>QNH</span><input id="t-qnh" inputmode="numeric"><em>hPa</em></label>
       <label class="f"><span>Temperature</span><input id="t-oat" inputmode="decimal"><em>°C</em><button type="button" class="ic" id="t-neg" aria-label="Change sign of temperature">±</button></label>
       <div class="read"><span>Density altitude</span><b id="t-da"></b></div></div>
@@ -68,7 +69,8 @@
   <section><h2>Weather</h2>
     <label class="f"><span id="l-mlab">METAR</span><textarea id="l-metar" rows="2" placeholder="Loads with the airport, or paste one here" autocapitalize="characters" spellcheck="false"></textarea></label>
     <p class="hint" id="l-mmsg" role="status"></p><button class="pri wide" id="l-fill">Fill from METAR</button>
-    <div class="grid"><label class="f"><span>Wind, mag</span><input id="l-wind" inputmode="numeric" placeholder="240/08"><em>kt</em></label>
+    <div class="grid"><div class="f"><span><label for="l-wdir">Wind from, mag</label></span><input id="l-wdir" inputmode="numeric" autocomplete="off" placeholder="240"><em>°</em><button type="button" class="ic" id="l-vrb">VRB</button></div>
+      <label class="f"><span>Wind speed</span><input id="l-wkt" inputmode="numeric" autocomplete="off" placeholder="8"><em>kt</em></label>
       <label class="f"><span>QNH</span><input id="l-qnh" inputmode="numeric"><em>hPa</em></label>
       <label class="f"><span>Temperature</span><input id="l-oat" inputmode="decimal"><em>°C</em><button type="button" class="ic" id="l-neg" aria-label="Change sign of temperature">±</button></label>
       <label class="f"><span>Fuel burned en route</span><input id="burn" inputmode="decimal"><em>gal</em></label><div class="read"><span>Density altitude</span><b id="l-da"></b></div></div>

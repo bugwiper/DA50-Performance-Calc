@@ -1,5 +1,5 @@
 import { perf, type Speed } from './perfdata';
-import { GAL_KG, climbTable, densityAlt, heading, heightAtDer, landing, num, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
+import { GAL_KG, climbTable, densityAlt, heading, heightAtDer, landing, num, parseWind, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
 import { fetchMetar, metarTime, parseMetar } from './metar';
 import { byId, km, loadAirports, nearest, search, type Airport, type Runway } from './airports';
 
@@ -33,14 +33,13 @@ const btn = (text: string, on: boolean, f: () => void) => { const b = el('button
 const put = (id: string, v: number, unit = '') => { const e = $(id); e.textContent = Number.isFinite(v) ? String(v).replace('-', '−') : '–'; if (unit && Number.isFinite(v)) e.append(el('small', unit)); };
 const deg = (x: number) => String(Math.round(x) % 360 || 360).padStart(3, '0');
 const legs: P[] = ['t', 'l'];
-const LF = ['dir', 'len', 'elev', 'slope', 'wind', 'qnh', 'oat', 'ixname', 'ixtora', 'metar'] as const;
+const LF = ['dir', 'len', 'elev', 'slope', 'qnh', 'oat', 'ixname', 'ixtora', 'metar'] as const;
 const rwKey = (g: Leg) => g.ap && g.rw ? `${g.ap}/${g.rw}` : '';
 const lenKey = (p: P) => rwKey(S[p]) && `${p}:${rwKey(S[p])}`;
 const airport = (g: Leg) => byId(g.ap);
 const runway = (g: Leg) => airport(g)?.ends.find(e => e.id === g.rw);
 
 const mass = () => { const load = S.seats.reduce((a, s) => a + z(s), 0), fuel = z(S.fuel) * GAL_KG; return { load, fuel, tom: num(S.empty) + fuel + load }; };
-function parseWind(s: string) { const m = s.match(/^(\d{3}|VRB)\/(\d{1,3})$/); return m && !(+m[1] > 360) ? { vrb: m[1] === 'VRB', dir: +m[1], kt: +m[2] } : null; }
 /** head > 0 headwind, cross > 0 from the right. Gusts count for tail and crosswind, never as extra headwind. */
 function comps(g: Leg, dir = heading(g.dir)) {
   const w = parseWind(g.wind); if (!w) return { head: NaN, cross: NaN };
@@ -103,6 +102,9 @@ function drawLeg(p: P, from?: string) {
   const g = S[p], to = p === 't', a = airport(g), r = runway(g), id = (s: string) => `${p}-${s}`, m = mass(), kg = to ? m.tom : m.tom - z(S.burn) * GAL_KG;
   for (const k of LF) if ($(id(k)) && id(k) !== from) inp(id(k)).value = g[k];
   if (id('ap') !== from) inp(id('ap')).value = a ? `${a.id} ${a.name}` : g.ap;
+  const [wd = '', wk = ''] = g.wind.split('/'), vrb = wd === 'VRB';
+  if (id('wdir') !== from) inp(id('wdir')).value = wd; if (id('wkt') !== from) inp(id('wkt')).value = wk;
+  $(id('vrb')).className = vrb ? 'ic on' : 'ic'; $(id('vrb')).setAttribute('aria-pressed', String(vrb));
   // runway list
   const sel = $<HTMLSelectElement>(id('rw')), w0 = parseWind(g.wind);
   const opt = (v: string, t: string) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
@@ -216,14 +218,18 @@ for (const k of ['fuel', 'burn', 'empty', 'ft', 'fl'] as const) inp(k).oninput =
 for (const p of legs) {
   const id = (s: string) => `${p}-${s}`, G = () => S[p];
   for (const k of LF) { const e = inp(id(k)); if (!e) continue; e.oninput = () => { const g = G();
-    if (k === 'wind') { const d = e.value.replace(/\D/g, '').slice(0, 6); e.value = d.length > 3 ? d.slice(0, 3) + '/' + d.slice(3) : d; g.gust = 0; g.over = false; }
     g[k] = k === 'ixname' ? e.value.toUpperCase() : e.value;
-    if (['wind', 'qnh', 'oat'].includes(k)) g.filled = false;
+    if (['qnh', 'oat'].includes(k)) g.filled = false;
     if (k === 'dir') { g.rw = ''; g.over = false; g.ix = false; }
     if (k === 'len' && g.rw) { if (num(g.len) > 0) S.len[lenKey(p)] = g.len; else delete S.len[lenKey(p)]; }
     if (k === 'metar') { g.example = false; merr[p] = ''; } draw(e.id); }; }
   inp(id('dir')).addEventListener('blur', () => { const h = heading(G().dir); if (Number.isFinite(h)) { G().dir = deg(h); draw(); } });
-  inp(id('wind')).addEventListener('blur', () => { const m = G().wind.match(/^(\d{3})\/(\d)$/); if (m) { G().wind = `${m[1]}/0${m[2]}`; draw(); } });
+  const wdir = inp(id('wdir')), wkt = inp(id('wkt'));
+  const setWind = (dir: string, kt: string, from?: string) => { Object.assign(G(), { wind: dir || kt ? `${dir}/${kt}` : '', gust: 0, over: false, filled: false }); draw(from); };
+  wdir.oninput = () => { wdir.value = wdir.value.replace(/\D/g, '').slice(0, 3); setWind(wdir.value, G().wind.split('/')[1] ?? '', wdir.id); if (wdir.value.length === 3) wkt.focus(); };
+  wkt.oninput = () => { wkt.value = wkt.value.replace(/\D/g, '').slice(0, 3); setWind(G().wind.split('/')[0], wkt.value, wkt.id); };
+  wkt.addEventListener('blur', () => { const [d, k = ''] = G().wind.split('/'); if (k.length === 1) { G().wind = `${d}/0${k}`; draw(); } });
+  $(id('vrb')).onclick = () => { const [d, k = ''] = G().wind.split('/'), on = d !== 'VRB'; setWind(on ? 'VRB' : '', k); if (on && !+k) wkt.focus(); };
   const flip = (k: 'slope' | 'oat') => (e: Event) => { e.preventDefault(); const n = num(G()[k]); if (Number.isFinite(n)) { G()[k] = String(-n || 0); if (k === 'oat') G().filled = false; draw(); } };
   $(id('neg')).onclick = flip('oat'); $(id('slneg')).onclick = flip('slope');
   const take = () => { const g = G(); if (g.over) return; const w = comps(g), c = wholeComps(w.head, w.cross); g.over = true; g.tail = c.tail; g.left = c.left; g.head = String(c.head || 0); g.cross = String(c.cross || 0); };

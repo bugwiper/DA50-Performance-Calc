@@ -9,6 +9,12 @@ export const densityAlt = (pa: number, oat: number) => pa + 118.8 * (oat - isa(p
 export const wind = (dir: number, kt: number, rwy: number) =>
   ({ head: kt * Math.cos((dir - rwy) * rad), cross: kt * Math.sin((dir - rwy) * rad) });
 
+/** "240/08" or "VRB/03". North is 360: 000 only means calm, so 000 with a speed counts as missing. */
+export function parseWind(s: string) {
+  const m = s.match(/^(\d{3}|VRB)\/(\d{1,3})$/);
+  return m && !(+m[1] > 360) && !(m[1] === '000' && +m[2] > 0) ? { vrb: m[1] === 'VRB', dir: +m[1], kt: +m[2] } : null;
+}
+
 /** Whole knots for display and manual entry: tailwind and crosswind round up, headwind rounds down. */
 export function wholeComps(head: number, cross: number) {
   const up = (v: number) => Math.ceil(v - 1e-6), tail = head < -1e-6, c = up(Math.abs(cross)) || 0;
