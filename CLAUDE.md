@@ -53,6 +53,7 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - Bahngrafik füllt immer die Breite, Strecken darin maßstäblich, bei Intersection versetzt.
 
 **Climb**
+- Immer nur eine Geschwindigkeit, Standard Vclimb. Kein Vergleich nebeneinander.
 - Nur Vy und Vclimb, da das Handbuch keine Steigtabelle für V50/Vx hat. V50 nur als Referenz neben VR.
 - Bis 50 ft gilt die Startstrecke aus dem Handbuch, danach die gewählte Geschwindigkeit.
 - Wind: Modell (bis 2000 ft AGL doppelte Stärke und 30° Rechtsdrehung, darüber konstant) oder Bodenwind für alle Höhen.
@@ -71,7 +72,7 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - Flugzeug mit TKS (S003) und Klimaanlage (S007). TKS zählt zur Masse (Gallonen, 1,1 kg/l, Tank 8,3 gal; S003 6.4 und 2.16).
 
 ## Offen
-1. Ansicht der Steigtabelle: Vergleich beider Geschwindigkeiten (derzeit Standard) oder eine Geschwindigkeit; „Actual“ behalten oder nur „DER“? Der Nutzer entscheidet nach dem Testen.
+1. Steigtabelle: „Actual“ behalten oder nur „DER“? Der Nutzer entscheidet nach dem Testen.
 2. Nutzer liest die Werte über den POH-Button gegen. S003 (`poh/TKS_DA50.pdf`, Rev. 3): saubere Luft ohne Leistungsänderung. Die Eiswerte (Cruise Climb, Landung Flaps T/O) sind noch nicht in der App. S007 (Klima) fehlt noch.
 3. CheckWX-Abruf ist nur mit nachgestellten Antworten getestet. Zuerst klären, ob CORS von GitHub Pages aus geht. Falls nicht: kleiner Proxy, z. B. Cloudflare Worker.
 4. GPS, Installation und Offline-Betrieb auf einem echten iPhone testen.

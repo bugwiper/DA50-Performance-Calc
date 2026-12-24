@@ -16,14 +16,14 @@ type Leg = ReturnType<typeof newLeg>;
 const SEATS = [['Pilot', 80], ['Front right', 80], ['Rear left', 80], ['Rear centre', 80], ['Rear right', 80], ['Baggage', 20]] as const;
 const start = { tab: 'aircraft', fuel: '30', burn: '0', empty: '1450', emptySet: false, tks: '0', seats: ['80', '', '', '', '', ''], std: SEATS.map(s => String(s[1])), presets: [] as Preset[],
   t: newLeg(), l: newLeg(), key: '', gps: false, saved: 0, ft: '1.25', fl: '1.43', len: {} as Record<string, string>, ixs: {} as Record<string, Ix[]>,
-  model: true, total: true, atDer: false, compare: true, ftnm: false, speed: 'vy' as Speed };
+  model: true, total: true, atDer: false, climbSpeed: 'vc' as Speed };
 let S = structuredClone(start);
 try {
   const v2 = JSON.parse(localStorage.getItem('da50v2') || 'null'), v1 = JSON.parse(localStorage.getItem('da50') || 'null');
   if (v2) S = { ...S, ...v2, t: { ...S.t, ...v2.t }, l: { ...S.l, ...v2.l } };
   else if (v1) for (const k of ['fuel', 'empty', 'emptySet', 'seats', 'std', 'presets', 'key'] as const) if (k in v1) (S as any)[k] = v1[k];
 } catch { /* storage blocked */ }
-if (!(S.speed in perf.roc)) S.speed = 'vy';
+if (!(S.climbSpeed in perf.roc)) S.climbSpeed = 'vc';
 const save = () => { S.saved = Date.now(); try { localStorage.setItem('da50v2', JSON.stringify(S)); } catch { /* ignore */ } };
 
 const PRE: Preset[] = [{ name: 'Solo', seats: ['80', '', '', '', '', ''] }, { name: '2 up', seats: ['80', '80', '', '', '', '20'] }, { name: '4 up', seats: ['80', '80', '80', '', '80', '20'] }];
@@ -172,35 +172,22 @@ function drawClimb(x: Cond, problem: string, o: { tora: number; run: number; dis
   const seg = (id: string, items: [string, boolean, () => void][]) => $(id).replaceChildren(...items.map(([t, on, f]) => btn(t, on, f)));
   seg('c-model', [['Rises with altitude', S.model, () => { S.model = true; }], ['As at airport', !S.model, () => { S.model = false; }]]);
   seg('c-total', [['Total from airport', S.total, () => { S.total = true; }], ['At altitude', !S.total, () => { S.total = false; }]]);
-  seg('c-der', [['Actual takeoff', !S.atDer, () => { S.atDer = false; }], ['Lift-off at DER', S.atDer, () => { S.atDer = true; }]]); $('c-derbox').hidden = !S.total || S.compare;
-  seg('c-view', [['Compare speeds', S.compare, () => { S.compare = true; }], ['One speed', !S.compare, () => { S.compare = false; }]]);
-  seg('c-unit', [['%', !S.ftnm, () => { S.ftnm = false; }], ['ft/NM', S.ftnm, () => { S.ftnm = true; }]]); $('c-unitbox').hidden = !S.compare; $('c-speedbox').hidden = S.compare;
-  seg('c-speed', ([['vy', 'Vy'], ['vc', 'Vclimb']] as [Speed, string][]).map(([k, t]) => [`${t} ${Number.isFinite(x.mass) ? Math.round(speed(perf.speeds[k], x.mass)) : '–'} kt`, S.speed === k, () => { S.speed = k; }]));
+  seg('c-der', [['Actual takeoff', !S.atDer, () => { S.atDer = false; }], ['Lift-off at DER', S.atDer, () => { S.atDer = true; }]]); $('c-derbox').hidden = !S.total;
+  seg('c-speed', ([['vy', 'Vy'], ['vc', 'Vclimb']] as [Speed, string][]).map(([k, t]) => [`${t} ${Number.isFinite(x.mass) ? Math.round(speed(perf.speeds[k], x.mass)) : '–'} kt`, S.climbSpeed === k, () => { S.climbSpeed = k; }]));
   const h0 = S.total ? `From ${Number.isFinite(x.elev) ? x.elev : '–'} ft to` : 'At altitude', dn = (v: number, s: number) => Math.floor(v / s + 1e-9) * s;
-  const opt: ClimbOpt = { key: S.speed, model: S.model, total: S.total, atDer: S.atDer, tora: NaN, run: NaN, dist: NaN, ...o };
+  const opt: ClimbOpt = { key: S.climbSpeed, model: S.model, total: S.total, atDer: S.atDer, tora: NaN, run: NaN, dist: NaN, ...o };
   const table = (key: Speed, atDer: boolean) => problem ? [] : climbTable(perf, x, { ...opt, key, atDer }, ALTS);
   const pct = (v: number) => v > 50 ? '>50' : dn(v, 0.1).toFixed(1), ftnm = (v: number) => v > 50 ? '>3000' : String(dn(v * 60.76, 10)), has = (v?: number) => v !== undefined && Number.isFinite(v);
-  const th = (t: string, sub = '', span = 1) => { const e = el('th', t) as HTMLTableCellElement; e.colSpan = span; if (sub) e.append(el('small', sub)); return e; };
-  const row = (alt: number, cells: string[], none: boolean) => { const tr = el('tr', '', none ? 'no' : ''); tr.append(el('td', alt ? alt.toLocaleString('en-US') + (S.compare ? '' : ' ft') : S.compare ? 'MSL' : 'Sea level'), ...cells.map(c => el('td', c))); if (!none) tr.onclick = () => pohClimb?.(alt); return tr; };
+  const th = (t: string, sub = '') => { const e = el('th', t); if (sub) e.append(el('small', sub)); return e; };
+  const row = (alt: number, cells: string[], none: boolean) => { const tr = el('tr', '', none ? 'no' : ''); tr.append(el('td', alt ? alt.toLocaleString('en-US') + ' ft' : 'Sea level'), ...cells.map(c => el('td', c))); if (!none) tr.onclick = () => pohClimb?.(alt); return tr; };
   const elev = x.elev, alts = problem ? [] : ALTS.filter(a => a - elev > 50);
-  pohClimb = alts.length ? alt => openClimbPoh(x, S.compare ? ['vy', 'vc'] : [S.speed], S.model, S.total, alts, alt ?? alts.find(a => a - elev >= 1000) ?? alts[0]) : null;
+  pohClimb = alts.length ? alt => openClimbPoh(x, [S.climbSpeed], S.model, S.total, alts, alt ?? alts.find(a => a - elev >= 1000) ?? alts[0]) : null;
   $<HTMLButtonElement>('c-poh').disabled = !pohClimb;
-  $('c-table').className = S.compare ? 'cmp' + (S.total ? ' six' : '') : '';
-  if (S.compare) {
-    const ks: [Speed, string][] = [['vy', 'Vy'], ['vc', 'Vclimb']], unit = S.ftnm ? 'ft/NM' : '%', f = S.ftnm ? ftnm : pct;
-    const data = ks.map(([k]) => ({ a: table(k, false), d: S.total ? table(k, true) : [] })), top = el('tr'), sub = el('tr');
-    top.append(th(''), ...ks.map(([k, t]) => th(`${t} ${Number.isFinite(x.mass) ? Math.round(speed(perf.speeds[k], x.mass)) : '–'} kt`, '', S.total ? 3 : 2)));
-    sub.append(th(h0.replace(' ft to', ''), S.total ? 'ft to' : 'ft'), ...ks.flatMap(() => S.total ? [th('RoC', 'fpm'), th('Actual', unit), th('DER', unit)] : [th('RoC', 'fpm'), th('Gradient', unit)]));
-    $('c-head').replaceChildren(top, sub);
-    $('c-body').replaceChildren(...ALTS.map((alt, i) => { const cell = (r?: { grad: number }) => has(r?.grad) ? f(r!.grad) : '–';
-      return row(alt, data.flatMap(q => [has(q.a[i]?.roc) ? String(dn(q.a[i].roc, 10)) : '–', cell(q.a[i]), ...(S.total ? [cell(q.d[i])] : [])]), !data.some(q => has(q.a[i]?.roc))); }));
-  } else {
-    const rows = table(S.speed, S.atDer), hr = el('tr'); hr.append(th(h0), th('RoC', 'fpm'), th('Gradient', '%'), th('Gradient', 'ft/NM')); $('c-head').replaceChildren(hr);
-    $('c-body').replaceChildren(...ALTS.map((alt, i) => { const r = rows[i], g = has(r?.grad); return row(alt, [has(r?.roc) ? String(dn(r.roc, 10)) : '–', g ? pct(r.grad) : r?.beforeDer ? 'before DER' : '–', g ? ftnm(r.grad) : '–'], !has(r?.roc)); }));
-  }
+  const rows = table(S.climbSpeed, S.atDer), hr = el('tr'); hr.append(th(h0), th('RoC', 'fpm'), th('Gradient', '%'), th('Gradient', 'ft/NM')); $('c-head').replaceChildren(hr);
+  $('c-body').replaceChildren(...ALTS.map((alt, i) => { const r = rows[i], g = has(r?.grad); return row(alt, [has(r?.roc) ? String(dn(r.roc, 10)) : '–', g ? pct(r.grad) : r?.beforeDer ? 'before DER' : '–', g ? ftnm(r.grad) : '–'], !has(r?.roc)); }));
   let h = NaN; try { if (o && !problem) h = heightAtDer(perf, x, { ...opt, ...o }); } catch { /* no climb */ } put('t-o4', Math.floor(h / 10) * 10, 'ft');
   $('c-msg').textContent = problem ? 'Climb: ' + (n.length ? 'enter ' + problem : problem) + '.' : 'AFM climb tables at 90% power: Vy with flaps T/O, Vclimb is the cruise climb with flaps UP. Gradient = rate of climb / ground speed × 0.98. ' + (S.model ? 'Wind doubles and veers 30° right up to 2000 ft above the airport, then stays constant. ' : 'Airport wind is used at all altitudes. ')
-    + (S.total ? `${S.compare ? 'Actual: runway left after the takeoff distance counts. DER: lift-off only at the DER, conservative. ' : ''}Up to 50 ft from the takeoff distance, then with the chosen speed. Gradient counts from 16 ft above the DER, straight ahead. Acceleration and retraction are not included.${o ? '' : ' Gradients need a takeoff result.'}` : 'Values apply to the moment of passing each altitude.');
+    + (S.total ? `Actual: runway left after the takeoff distance counts. Lift-off at DER: conservative. Up to 50 ft from the takeoff distance, then with the chosen speed. Gradient counts from 16 ft above the DER, straight ahead. Acceleration and retraction are not included.${o ? '' : ' Gradients need a takeoff result.'}` : 'Values apply to the moment of passing each altitude.');
 }
 function draw(from?: string) {
   for (const t of ['aircraft', 'takeoff', 'landing', 'settings']) $('tab-' + t).hidden = S.tab !== t;
@@ -274,4 +261,7 @@ inp('apikey').value = S.key; inp('apikey').oninput = () => { S.key = inp('apikey
 const lastUse = S.saved; draw();
 loadAirports().then(date => { $('data').textContent = `Performance: ${perf.source}. Airports: OurAirports, ${date}, no guarantee of accuracy.`; draw(); if (S.gps && Date.now() - lastUse > 18e5) locate('t'); }).catch(() => { $('t-apmsg').textContent = $('l-apmsg').textContent = 'Airport database did not load. Manual entry still works.'; });
 setInterval(() => { if (!(document.activeElement as HTMLElement)?.matches?.('input,select,textarea')) draw(); }, 60000);
-if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').then(() => navigator.storage?.persist?.()).catch(() => {});
+if (import.meta.env.PROD && 'serviceWorker' in navigator) { // after an update the new version is cached: show it at once instead of at the next start
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+  navigator.serviceWorker.register('./sw.js').then(() => navigator.storage?.persist?.()).catch(() => {});
+}

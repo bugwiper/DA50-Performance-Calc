@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>DA50 Performance</title>
-<meta name="claude:search" content="Takeoff, climb and landing performance calculator for the Diamond DA50, a design prototype with demo values. Tabs for aircraft loading, takeoff, landing and settings; a runway drawing shows start point, ground run, distance and reserve, and a climb table lists gradients by altitude. Made for phone and tablet.">
+<meta name="claude:search" content="Takeoff, climb and landing performance calculator for the Diamond DA50, with AFM values that are not yet verified. Tabs for aircraft loading, takeoff, landing and settings; a runway drawing shows start point, ground run, distance and reserve, and a climb table lists gradients by altitude. Made for phone and tablet.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DA50 Perf"><meta name="theme-color" content="#101214">
@@ -49,9 +49,8 @@
   <section><div class="head"><h2>Takeoff</h2><button type="button" id="t-poh">POH</button></div><p class="start" id="t-title"></p>
     <div class="strip" id="t-strip" role="img"></div><div class="outs"><div><span>T/O run</span><b id="t-o1"></b></div><div><span>T/O distance</span><b id="t-o2"></b></div><div><span>Reserve</span><b id="t-o3"></b></div><div><span>Height at DER</span><b id="t-o4"></b></div></div><p class="msg" id="t-msg" role="status"></p></section>
   <section><div class="head"><h2>Climb</h2><button type="button" id="c-poh">POH</button></div>
-    <h3>View</h3><div class="seg" id="c-view"></div>
-    <div class="opts"><div><h3>Wind</h3><div class="seg" id="c-model"></div></div><div><h3>Values</h3><div class="seg" id="c-total"></div></div><div id="c-unitbox"><h3>Gradient unit</h3><div class="seg" id="c-unit"></div></div><div id="c-derbox"><h3>Gradient from DER</h3><div class="seg" id="c-der"></div></div></div>
-    <div id="c-speedbox"><h3>Climb speed</h3><div class="seg" id="c-speed"></div></div>
+    <div class="opts"><div><h3>Wind</h3><div class="seg" id="c-model"></div></div><div><h3>Values</h3><div class="seg" id="c-total"></div></div><div id="c-derbox"><h3>Gradient from DER</h3><div class="seg" id="c-der"></div></div></div>
+    <div><h3>Climb speed</h3><div class="seg" id="c-speed"></div></div>
     <table id="c-table"><thead id="c-head"></thead><tbody id="c-body"></tbody></table><p class="hint" id="c-msg"></p></section>
 </div>
 <div id="tab-landing" class="tab">
