@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAL_KG, cas, cells, speed, tksKg, up, climbAt, climbTable, heading, heightAtDer, landing, lookup, parseWind, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
-import { parseMetar, metarTime } from '../src/metar';
+import { parseMetar, metarTime, pickMetar } from '../src/metar';
 import { perf } from '../src/perfdata';
 const x: Cond = { mass: 1900, elev: 1300, qnh: 1013.25, oat: 15, head: 0, cross: 0, slope: 0, grass: 0, wet: false, soft: false };
 const t0 = takeoff(perf, x), o: ClimbOpt = { key: 'vy', model: false, total: true, atDer: false, tora: 1500, ...t0 };
@@ -70,6 +70,10 @@ describe('climb', () => {
   it('height at DER', () => { expect(heightAtDer(perf, x, o)).toBeGreaterThan(50); expect(heightAtDer(perf, x, { ...o, tora: (t0.run + t0.dist) / 2 })).toBeCloseTo(25); expect(heightAtDer(perf, x, { ...o, tora: 100 })).toBeNaN(); });
 });
 describe('metar', () => {
+  it('takes the nearest station with a current report', () => {
+    const now = new Date('2026-12-24T11:40Z'), raws = ['EDSB 241120Z 20013KT 09/05 Q1026', 'EDDS 241120Z 24011KT 08/04 Q1022', 'EDTY 240620Z 25017KT 07/06 Q1021', null];
+    expect(pickMetar(raws, ['EDTY', 'EDDS', 'EDSB'], now)!.icao).toBe('EDDS'); expect(pickMetar(raws, ['EDTY'], now)).toBeNull();
+  });
   it('parses', () => expect(parseMetar('METAR EDDS 212150Z AUTO 24008G19KT 9999 FEW014 M02/M05 Q0994 TEMPO 27025KT')).toMatchObject({ icao: 'EDDS', dir: 240, kt: 8, gust: 19, oat: -2, qnh: 994, vrb: false }));
   it('VRB, inches, MPS', () => { expect(parseMetar('KJFK 010051Z VRB03KT 10SM 07/02 A2992 RMK AO2')).toMatchObject({ vrb: true, dir: null, kt: 3, qnh: 1013 }); expect(parseMetar('LKPR 010051Z 24005MPS CAVOK 07/02 Q1013')!.kt).toBe(10); });
   it('missing groups stay empty', () => expect(parseMetar('EDTY 212150Z /////KT //// ///// Q////')).toMatchObject({ kt: null, oat: null, qnh: null }));

@@ -5,7 +5,7 @@ Offline takeoff, climb and landing performance web app for the Diamond DA50. **D
 - Run: `npm install`, `npm run dev`. Test: `npm test`. Build: `npm run build`.
 - Deploy: push to `main`, then in the repository choose Settings > Pages > Source: GitHub Actions.
 - iPhone: open the page in Safari, Share > Add to Home Screen, open it once from the icon while online.
-- METAR: enter your own CheckWX key in the app. It stays in that device's storage. Never commit a key.
+- METAR: with your own CheckWX key (entered in the app, stays on that device, never commit it) from CheckWX, otherwise from the Iowa Environmental Mesonet. Not an official briefing source. aviationweather.gov sends no CORS header, so it would need a proxy.
 - Directions in the fields are magnetic. METAR wind is true and gets converted with the local variation.
 - Airfields: OurAirports (public domain, no guarantee of accuracy). Update: `node scripts/build-airports.mjs <folder with the CSV files>`. Lengths are physical, not TORA.
 

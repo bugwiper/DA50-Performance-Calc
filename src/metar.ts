@@ -16,16 +16,37 @@ export function metarTime(m: Metar, now = new Date()): number {
     if (t <= now.getTime() + 36e5 && new Date(t).getUTCDate() === m.day) return t; }
   return NaN;
 }
-export interface Found { metar: Metar; lat: number; lon: number }
-async function get(path: string, key: string): Promise<Found | null> {
-  const r = await fetch('https://api.checkwx.com/v2/metar/' + path, { headers: { 'X-API-Key': key }, signal: AbortSignal.timeout(10000) });
-  if (r.status === 401 || r.status === 403) throw new Error('CheckWX rejected the API key');
-  if (r.status === 429) throw new Error('CheckWX daily limit reached');
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error('CheckWX error ' + r.status);
-  const d = (await r.json())?.data?.[0], m = d?.raw_text ? parseMetar(d.raw_text) : null, c = d?.station?.geometry?.coordinates;
-  return m ? { metar: m, lat: c?.[1], lon: c?.[0] } : null;
+/** Reports older than this are not offered at all. */
+export const MAX_AGE = 2 * 36e5;
+/** The newest usable report of the station that comes first in `icaos` (nearest first). */
+export function pickMetar(raws: unknown[], icaos: string[], now = new Date()): Metar | null {
+  const found = raws.map(r => typeof r === 'string' ? parseMetar(r) : null).filter((m): m is Metar => !!m && now.getTime() - metarTime(m, now) <= MAX_AGE);
+  for (const id of icaos) { const m = found.find(f => f.icao === id); if (m) return m; }
+  return null;
 }
-export async function fetchMetar(icao: string, lat: number, lon: number, key: string) {
-  return (/^[A-Z]{4}$/.test(icao) ? await get(`${icao}/decoded`, key) : null) ?? await get(`lat/${lat}/lon/${lon}/decoded?limit=1`, key);
+/** Iowa Environmental Mesonet: no key, readable from a browser. Not an official briefing source. */
+export async function fetchMetar(icaos: string[]) {
+  if (!icaos.length) return null;
+  const url = 'https://mesonet.agron.iastate.edu/api/1/currents.json?' + icaos.map(i => 'station=' + i).join('&');
+  // the service leaves some requests unanswered, while a new one usually gets through at once
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(6000), cache: 'no-store' });
+      if (!r.ok) throw new Error('IEM error ' + r.status);
+      return pickMetar(((await r.json()).data ?? []).map((d: { raw?: unknown }) => d.raw), icaos);
+    } catch (e) { if (attempt === 3) throw e; }
+  }
+}
+/** CheckWX with the user's own key: the airport's report, else the nearest station's. */
+export async function fetchCheckwx(icao: string, lat: number, lon: number, key: string, now = new Date()): Promise<Metar | null> {
+  const get = async (path: string) => {
+    const r = await fetch('https://api.checkwx.com/v2/metar/' + path, { headers: { 'X-API-Key': key }, signal: AbortSignal.timeout(10000), cache: 'no-store' });
+    if (r.status === 401 || r.status === 403) throw new Error('CheckWX rejected the API key');
+    if (r.status === 429) throw new Error('CheckWX daily limit reached');
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('CheckWX error ' + r.status);
+    const raw = (await r.json())?.data?.[0]?.raw_text, m = typeof raw === 'string' ? parseMetar(raw) : null;
+    return m && now.getTime() - metarTime(m, now) <= MAX_AGE ? m : null;
+  };
+  return (/^[A-Z]{4}$/.test(icao) ? await get(`${icao}/decoded`) : null) ?? await get(`lat/${lat}/lon/${lon}/decoded?limit=1`);
 }

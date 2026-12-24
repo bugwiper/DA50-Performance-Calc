@@ -13,7 +13,7 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - `src/perfdata.ts`: Korrekturfaktoren, Geschwindigkeiten, Limits (mit AFM-Seite)
 - `src/afm.json`, `public/poh/`: Tabellen, Markierungspositionen und Seitenbilder, erzeugt mit `python3 scripts/build-afm.py poh/POH_DA50.pdf` (braucht poppler). Nicht von Hand ändern.
 - `src/poh.ts`: Overlay mit markierten AFM-Seiten
-- `src/metar.ts`: METAR-Parser und CheckWX-Abruf
+- `src/metar.ts`: METAR-Parser, Abruf von CheckWX (mit Schlüssel) oder vom Iowa Environmental Mesonet
 - `src/airports.ts`, `public/airports.json`: Flugplätze (OurAirports)
 - `src/main.ts`, `src/style.css`, `index.html`: Oberfläche, kein Framework
 - `scripts/make-sw.mjs`: erzeugt den Service Worker beim Build
@@ -32,7 +32,7 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - Tabs oben: Aircraft, Takeoff, Landing, Einstellungen. Handy: 2 Spalten, Tablet: 4 Spalten.
 - Schnelle Eingabe ist zentral. Leitfall: Der Lotse fragt bei der Clearance, ob 3 kt Rückenwind gehen und ob 4 % Steiggradient noch erreicht werden.
 
-**Aircraft:** Kraftstoff in Gallonen, Anzeige in kg. Sitze einzeln, Tipp auf den Namen setzt das Standardgewicht. Presets. Das Gewicht wirkt auf Start und Landung.
+**Aircraft:** Leermasse dieser DA50: 1529 kg (Standardwert). Kraftstoff in Gallonen, Anzeige in kg. Sitze einzeln, Tipp auf den Namen setzt das Standardgewicht. Presets. Das Gewicht wirkt auf Start und Landung.
 
 **Airport**
 - Suche oder GPS, Bahn per Dropdown füllt die übrigen Felder.
@@ -74,9 +74,9 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 ## Offen
 1. Steigtabelle: „Actual“ behalten oder nur „DER“? Der Nutzer entscheidet nach dem Testen.
 2. Nutzer liest die Werte über den POH-Button gegen. S003 (`poh/TKS_DA50.pdf`, Rev. 3): saubere Luft ohne Leistungsänderung. Die Eiswerte (Cruise Climb, Landung Flaps T/O) sind noch nicht in der App. S007 (Klima) fehlt noch.
-3. CheckWX-Abruf ist nur mit nachgestellten Antworten getestet. Zuerst klären, ob CORS von GitHub Pages aus geht. Falls nicht: kleiner Proxy, z. B. Cloudflare Worker.
+3. METAR: Ist ein CheckWX-Schlüssel hinterlegt, immer CheckWX (kein Ausweichen), sonst Iowa Environmental Mesonet. Meldungen älter als 2 h werden nicht angeboten, ab 1 h hervorgehoben. CheckWX ist mit echtem Schlüssel noch nicht getestet.
 4. GPS, Installation und Offline-Betrieb auf einem echten iPhone testen.
-5. Leermasse 1450 kg ist nur ein Platzhalter. Der Schwerpunkt wird nicht geprüft.
+5. Der Schwerpunkt wird nicht geprüft.
 
 ## Nächste Schritte
 1. UI-Entwurf abschließen
@@ -87,4 +87,4 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 
 ## Vertraulich
 - Die PDFs in `poh/` bleiben in `.gitignore`.
-- CheckWX-Schlüssel nie in Code oder Repo. Jeder Nutzer trägt seinen eigenen in den Einstellungen ein.
+- CheckWX-Schlüssel nie in Code oder Repo, auch nicht verschlüsselt. Er wird pro Gerät in den Einstellungen eingegeben.

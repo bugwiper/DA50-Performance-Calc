@@ -16,7 +16,7 @@
   <section><h2>Fuel</h2><div class="step"><button data-step="-1" aria-label="Less fuel">−</button><label><input id="fuel" inputmode="decimal" aria-label="Fuel in gallons"><em>gal</em></label><button data-step="1" aria-label="More fuel">+</button><output id="fuelkg"></output></div><div class="chips" id="fuelchips"></div></section>
   <section><h2>TKS fluid</h2><div class="grid"><label class="f"><span>Quantity</span><input id="tks" inputmode="decimal"><em>gal</em></label><div class="read"><span>TKS mass</span><b id="tkskg"></b></div></div><div class="chips" id="tkschips"></div><p class="hint">1.1 kg/l, tank 8.3 gal (Supplement S003). Known icing needs at least 6.1 gal.</p></section>
   <section><h2>Seats and baggage</h2><p class="hint">Tap a name to switch between empty and its standard weight.</p><div id="seats"></div></section>
-  <section><h2>Empty mass</h2><label class="f"><span>From your weighing report</span><input id="empty" inputmode="decimal"><em>kg</em></label><p class="hint warn" id="emptyhint">1450 kg is the manufacturer's figure without options. Enter your aircraft's value.</p><p class="hint">Mass only. Centre of gravity is not checked.</p></section>
+  <section><h2>Empty mass</h2><label class="f"><span>From your weighing report</span><input id="empty" inputmode="decimal"><em>kg</em></label><p class="hint">Mass only. Centre of gravity is not checked.</p></section>
 </div>
 <div id="tab-takeoff" class="tab">
   <section><h2>Airport</h2>
@@ -84,7 +84,7 @@
 </div>
 <div id="tab-settings" class="tab">
   <section><h2>Safety factors</h2><div class="grid"><label class="f"><span>Takeoff distance</span><input id="ft" inputmode="decimal"><em>×</em></label><label class="f"><span>Landing distance</span><input id="fl" inputmode="decimal"><em>×</em></label></div><p class="hint">The factor is applied to the distance over 50 ft and compared with TORA or LDA. It sets the colour of the result.</p></section>
-  <section><h2>METAR</h2><label class="f"><span>CheckWX API key, stored on this device only</span><input id="apikey" type="password" autocomplete="off"></label><p class="hint">Get a free key at checkwxapi.com. Without one, paste the METAR text.</p></section>
+  <section><h2>METAR</h2><label class="f"><span>CheckWX API key, optional, stored on this device only</span><input id="apikey" type="password" autocomplete="off"></label><p class="hint">With a key the METAR comes from CheckWX (checkwxapi.com), without one from the Iowa Environmental Mesonet. Neither is an official briefing source.</p></section>
   <section><h2>Data</h2><p id="data"></p></section>
 </div></main>
 <dialog id="poh" aria-labelledby="poh-title"><div class="head"><h2 id="poh-title"></h2><button type="button" id="poh-close">Close</button></div><div class="chips" id="poh-alts"></div><ul id="poh-sum"></ul><div class="chips" id="poh-tabs"></div><p class="hint">Orange: next higher table value. Yellow: values used for interpolation or correction. Tap the page to zoom.</p><div id="poh-scroll"><div id="poh-page"></div></div></dialog>
