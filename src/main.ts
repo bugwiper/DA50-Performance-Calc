@@ -1,4 +1,5 @@
 import { perf, type Speed } from './perfdata';
+import { initUpdates } from './update';
 import { openClimbPoh, openDistancePoh } from './poh';
 import { GAL_KG, up, tksKg, climbTable, densityAlt, heading, heightAtDer, landing, num, parseWind, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
 import { fetchCheckwx, fetchMetar, metarTime, parseMetar } from './metar';
@@ -15,7 +16,7 @@ const newLeg = () => ({ ap: '', rw: '', dir: '', len: '', elev: '', slope: '0', 
 type Leg = ReturnType<typeof newLeg>;
 const SEATS = [['Pilot', 80], ['Front right', 80], ['Rear left', 80], ['Rear centre', 80], ['Rear right', 80], ['Baggage', 20]] as const;
 const start = { tab: 'aircraft', fuel: '30', burn: '0', empty: '1529', emptySet: false, tks: '0', seats: ['80', '', '', '', '', ''], std: SEATS.map(s => String(s[1])), presets: [] as Preset[],
-  t: newLeg(), l: newLeg(), key: '', gps: false, saved: 0, ft: '1.25', fl: '1.43', len: {} as Record<string, string>, ixs: {} as Record<string, Ix[]>,
+  t: newLeg(), l: newLeg(), key: '', gps: false, saved: 0, ft: '1.25', fl: '1.33', fl133: false, len: {} as Record<string, string>, ixs: {} as Record<string, Ix[]>,
   model: true, total: true, atDer: false, climbSpeed: 'vc' as Speed };
 let S = structuredClone(start);
 try {
@@ -25,6 +26,8 @@ try {
 } catch { /* storage blocked */ }
 if (!(S.climbSpeed in perf.roc)) S.climbSpeed = 'vc';
 if (!S.emptySet) S.empty = start.empty;
+// once: devices still holding the former landing default take the new one
+if (!S.fl133) { if (S.fl === '1.43') S.fl = start.fl; S.fl133 = true; }
 // drop the invented example weather that earlier versions stored, including values taken from it
 for (const g of [S.t, S.l] as (ReturnType<typeof newLeg> & { example?: boolean })[]) if (g.example) {
   if (g.filled) Object.assign(g, { wind: '000/00', gust: 0, qnh: '1013', oat: '15', from: '', time: 0, filled: false });
@@ -265,7 +268,4 @@ $('presetsave').onclick = () => { const n = inp('presetname').value.trim(); if (
 const lastUse = S.saved; draw();
 loadAirports().then(date => { $('data').textContent = `Performance: ${perf.source}. Airports: OurAirports, ${date}, no guarantee of accuracy.`; draw(); for (const p of ['t', 'l'] as const) { const m = parseMetar(S[p].metar); if (!m || Date.now() - metarTime(m) > 18e5) loadMetar(p); } if (S.gps && Date.now() - lastUse > 18e5) locate('t'); }).catch(() => { $('t-apmsg').textContent = $('l-apmsg').textContent = 'Airport database did not load. Manual entry still works.'; });
 setInterval(() => { if (!(document.activeElement as HTMLElement)?.matches?.('input,select,textarea')) draw(); }, 60000);
-if (import.meta.env.PROD && 'serviceWorker' in navigator) { // after an update the new version is cached: show it at once instead of at the next start
-  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-  navigator.serviceWorker.register('./sw.js').then(() => navigator.storage?.persist?.()).catch(() => {});
-}
+initUpdates();

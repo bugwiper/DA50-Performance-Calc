@@ -85,6 +85,7 @@
 <div id="tab-settings" class="tab">
   <section><h2>Safety factors</h2><div class="grid"><label class="f"><span>Takeoff distance</span><input id="ft" inputmode="decimal"><em>×</em></label><label class="f"><span>Landing distance</span><input id="fl" inputmode="decimal"><em>×</em></label></div><p class="hint">The factor is applied to the distance over 50 ft and compared with TORA or LDA. It sets the colour of the result.</p></section>
   <section><h2>METAR</h2><label class="f"><span>CheckWX API key, optional, stored on this device only</span><input id="apikey" type="password" autocomplete="off"></label><p class="hint">With a key the METAR comes from CheckWX (checkwxapi.com), without one from the Iowa Environmental Mesonet. Neither is an official briefing source.</p></section>
+  <section><h2>App</h2><p id="version"></p><p class="hint" id="upd" role="status"></p><button type="button" class="wide" id="upd-check">Check for update</button></section>
   <section><h2>Data</h2><p id="data"></p></section>
 </div></main>
 <dialog id="poh" aria-labelledby="poh-title"><div class="head"><h2 id="poh-title"></h2><button type="button" id="poh-close">Close</button></div><div class="chips" id="poh-alts"></div><ul id="poh-sum"></ul><div class="chips" id="poh-tabs"></div><p class="hint">Orange: next higher table value. Yellow: values used for interpolation or correction. Tap the page to zoom.</p><div id="poh-scroll"><div id="poh-page"></div></div></dialog>

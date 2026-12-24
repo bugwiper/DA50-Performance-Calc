@@ -3,7 +3,8 @@
 Offline takeoff, climb and landing performance web app for the Diamond DA50. **Draft: the AFM values are transcribed but not yet verified, and icing conditions (S003) and the air conditioning supplement are not covered. Not for flight.** The AFM always takes precedence.
 
 - Run: `npm install`, `npm run dev`. Test: `npm test`. Build: `npm run build`.
-- Deploy: push to `main`, then in the repository choose Settings > Pages > Source: GitHub Actions.
+- Release (this is what publishes the app): raise the version with `npm version <x.y.z> --no-git-tag-version`, commit, push `main`, then `gh release create v<x.y.z> --target main --notes "..."`. A push alone only runs the tests.
+- Pages setup: Settings > Pages > Source: GitHub Actions; the `github-pages` environment must allow tags `v*`.
 - iPhone: open the page in Safari, Share > Add to Home Screen, open it once from the icon while online.
 - METAR: with your own CheckWX key (entered in the app, stays on that device, never commit it) from CheckWX, otherwise from the Iowa Environmental Mesonet. Not an official briefing source. aviationweather.gov sends no CORS header, so it would need a proxy.
 - Directions in the fields are magnetic. METAR wind is true and gets converted with the local variation.

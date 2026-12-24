@@ -1,16 +1,29 @@
-name: Deploy to GitHub Pages
-on: { push: { branches: [main] }, workflow_dispatch: {} }
+name: Test and release
+# every push is tested; only a published release goes to GitHub Pages
+on:
+  push: { branches: [main] }
+  release: { types: [published] }
+  workflow_dispatch: {}
 permissions: { contents: read, pages: write, id-token: write }
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
+      - if: github.event_name == 'release'
+        name: Tag must match the version in package.json
+        run: test "${{ github.event.release.tag_name }}" = "v$(node -p "require('./package.json').version")"
       - run: npm ci && npm test && npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - if: github.event_name != 'push'
+        uses: actions/upload-pages-artifact@v3
         with: { path: dist }
+  deploy:
+    if: github.event_name != 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
       - id: d
         uses: actions/deploy-pages@v4

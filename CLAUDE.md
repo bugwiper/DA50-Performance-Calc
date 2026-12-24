@@ -8,6 +8,10 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - `npm install`, `npm run dev`, `npm test`, `npm run build`
 - Flugplatzdaten neu bauen: `node scripts/build-airports.mjs <Ordner mit airports.csv und runways.csv von OurAirports>`
 
+## Release
+- Veröffentlicht wird nur durch ein GitHub-Release `vX.Y.Z` (Version vorher in `package.json` setzen, committen, pushen, `gh release create` mit kurzen Änderungsnotizen). Ein Push auf `main` testet nur.
+- Start bei 0.1.0. 1.0.0 erst, wenn die AFM-Werte gegengelesen sind (Vorschlag).
+
 ## Aufbau
 - `src/calc.ts`: reiner Rechenkern ohne DOM. Hier gehört alle Rechenlogik hin, mit Tests in `test/`.
 - `src/perfdata.ts`: Korrekturfaktoren, Geschwindigkeiten, Limits (mit AFM-Seite)
@@ -17,6 +21,7 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - `src/airports.ts`, `public/airports.json`: Flugplätze (OurAirports)
 - `src/main.ts`, `src/style.css`, `index.html`: Oberfläche, kein Framework
 - `scripts/make-sw.mjs`: erzeugt den Service Worker beim Build
+- `src/update.ts`: Versionsanzeige und Update-Prüfung (bei jedem Öffnen und per Knopf). Version aus `package.json`, Datum und Commit aus Git (`vite.config.ts`, auch als `version.json`). `version.json` darf nicht in den Offline-Cache.
 - Oberfläche der App: Englisch. Zustand liegt im localStorage unter `da50v2`; gespeicherte Daten bei Änderungen weiter lesbar halten.
 
 ## Sicherheitsregeln
@@ -49,7 +54,7 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 **Takeoff**
 - DER = Ende der TORA. Reserve = TORA − Ground Roll.
 - Grün: Strecke bis 50 ft × Faktor passt in die TORA. Gelb: passt nur ohne Faktor, oder 50 ft wird erst hinter dem DER erreicht. Rot: Abheben erst hinter dem DER.
-- Faktoren in den Einstellungen: Start 1,25, Landung 1,43 (Letzteres ist ein Vorschlag, vom Nutzer noch nicht bestätigt).
+- Faktoren in den Einstellungen: Start 1,25, Landung 1,33 (vom Nutzer am 24.12.2026 festgelegt; nicht aus dem AFM).
 - Bahngrafik füllt immer die Breite, Strecken darin maßstäblich, bei Intersection versetzt.
 
 **Climb**
