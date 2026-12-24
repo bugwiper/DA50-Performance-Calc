@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAL_KG, cas, cells, speed, tksKg, up, climbAt, climbProfile, climbTable, toCruise, heading, heightAtDer, landing, lookup, parseWind, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
+import { GAL_KG, cas, cells, speed, tksKg, up, climbAt, climbProfile, climbTable, toCruise, goAround, vref, heading, heightAtDer, landing, lookup, parseWind, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
 import { parseMetar, metarTime, pickMetar, sourceOf, wxFromMetar } from '../src/metar';
 import { perf } from '../src/perfdata';
 import { changelog, changesSince, newer } from '../src/changelog';
@@ -127,5 +127,25 @@ describe('climb to cruise', () => {
     expect(() => toCruise(perf, { ...c, mass: 2000 }, 100, false)).toThrow();
     expect(() => toCruise(perf, c, 210, false)).toThrow();
     expect(() => toCruise(perf, { ...c, elev: 5000 }, 30, false)).toThrow();
+  });
+});
+describe('landing flaps and go-around', () => {
+  const c = { ...x, elev: 0, mass: 1999, oat: 20 };
+  it('vREF per flaps and mass band', () => {
+    expect([vref(perf, 'ldg', 1999), vref(perf, 'to', 1999), vref(perf, 'up', 1999)]).toEqual([77, 85, 94]);
+    expect([vref(perf, 'ldg', 1600), vref(perf, 'to', 1601), vref(perf, 'up', 1800)]).toEqual([73, 79, 90]);
+  });
+  it('flaps T/O and UP use the abnormal flap table', () => {
+    expect(landing(perf, c).table).toEqual({ roll: 360, dist: 690 });
+    expect(landing(perf, c, 'to').table).toEqual({ roll: 500, dist: 920 });
+    expect(landing(perf, c, 'up').table).toEqual(landing(perf, c, 'to').table);
+  });
+  it('go-around: table rate and gradient with ground speed', () => {
+    const q = goAround(perf, c);
+    expect(q.roc).toBe(445); expect(q.grad).toBeCloseTo(445 / q.gs * 0.98, 6);
+    expect(goAround(perf, { ...c, head: 10 }).grad).toBeGreaterThan(q.grad);
+    expect(() => goAround(perf, { ...c, mass: 2000 })).toThrow();
+    expect(() => goAround(perf, { ...c, oat: 40, elev: 7000 })).not.toThrow(); // next to a cell without data
+    expect(() => goAround(perf, { ...c, oat: 50, elev: 7000 })).toThrow();
   });
 });

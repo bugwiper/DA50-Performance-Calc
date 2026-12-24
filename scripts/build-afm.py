@@ -9,18 +9,21 @@ import html, json, pathlib, re, subprocess, sys
 PDF = sys.argv[1]
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MASS = [1600, 1800, 1999]
-DIST_PAGES = {'to': [246, 244, 242], 'ldg': [273, 271, 269]}      # order as MASS
+DIST_PAGES = {'to': [246, 244, 242], 'ldg': [273, 271, 269], 'abn': [280, 278, 276]}  # order as MASS; abn = flaps T/O or UP
+GA_PAGES = [286, 285, 284]                                        # go-around climb
 CLIMB_PAGES = {'vy': [252, 251, 250], 'vc': [257, 256, 255]}
 TFD_PAGES = [261, 260, 259]                                       # time, fuel, distance to climb
 FACTOR_PAGES = {  # page: keys of the factor rows, top to bottom
     240: ['head', 'tail', 'g1', 'g2', 'g3', 'gmax', 'wet', 'soft', 'slope'],
     267: ['head', 'tail', 'pwet', 'g1', 'g2', 'g3', 'wet', 'slope'],
 }
-OTHER_PAGES = [249, 254]  # gradient formula, conditions
+OTHER_PAGES = [249, 254, 283]  # gradient formula, conditions
 LABEL = {246: 'Take-off 1600 kg', 244: 'Take-off 1800 kg', 242: 'Take-off 1999 kg', 240: 'Take-off corrections',
          273: 'Landing 1600 kg', 271: 'Landing 1800 kg', 269: 'Landing 1999 kg', 267: 'Landing corrections',
          252: 'Take-off climb 1600 kg', 251: 'Take-off climb 1800 kg', 250: 'Take-off climb 1999 kg', 249: 'Take-off climb, formula',
          261: 'Climb to cruise 1600 kg', 260: 'Climb to cruise 1800 kg', 259: 'Climb to cruise 1999 kg',
+         280: 'Landing flaps T/O or UP 1600 kg', 278: 'Landing flaps T/O or UP 1800 kg', 276: 'Landing flaps T/O or UP 1999 kg',
+         286: 'Go-around 1600 kg', 285: 'Go-around 1800 kg', 284: 'Go-around 1999 kg', 283: 'Go-around, conditions',
          257: 'Cruise climb 1600 kg', 256: 'Cruise climb 1800 kg', 255: 'Cruise climb 1999 kg', 254: 'Cruise climb, formula'}
 
 
@@ -42,10 +45,10 @@ def lines(page):
 
 def value(t):
     t = t.replace('−', '-')
-    return None if t == '---' else int(t)
+    return None if t in ('---', 'NaN') else int(t)   # page 285 prints NaN for no data
 
 
-isnum = lambda t: re.fullmatch(r'---|[-−]?\d+', t) is not None
+isnum = lambda t: re.fullmatch(r'---|NaN|[-−]?\d+', t) is not None
 
 
 def table(page, columns, rows):
@@ -119,6 +122,13 @@ for speed, pages in CLIMB_PAGES.items():
         v3.append(v)
         afm['pages'][p] = {'label': LABEL[p], **pos}
     afm[speed] = {'pa': list(range(0, 20001, 2000)), 'oat': list(range(-20, 51, 10)), 'pages': pages, 'roc': v3}
+
+v3 = []
+for p in GA_PAGES:
+    v, pos = table(p, 9, 6)
+    v3.append(v)
+    afm['pages'][p] = {'label': LABEL[p], **pos}
+afm['ga'] = {'pa': list(range(0, 10001, 2000)), 'oat': list(range(-20, 51, 10)), 'pages': GA_PAGES, 'roc': v3}
 
 tfd = {'pa': list(range(0, 20001, 2000)), 'pages': TFD_PAGES, 'time': [], 'fuel': [], 'dist': []}
 for p in TFD_PAGES:

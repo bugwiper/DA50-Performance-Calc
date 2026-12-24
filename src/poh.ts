@@ -1,7 +1,7 @@
 // Overlay with the original AFM page and the values used for a result marked on it.
 import afm from './afm.json';
-import { around, cells, climbAt, toCruise, landing, pressureAlt, up, type Cond } from './calc';
-import { perf, type Grid, type Speed } from './perfdata';
+import { around, cells, climbAt, goAround, toCruise, landing, pressureAlt, up, type Cond } from './calc';
+import { perf, type Flaps, type Grid, type Speed } from './perfdata';
 
 type Page = { label: string; rows?: number[][]; cols?: number[][]; marks?: Record<string, number[]> };
 const pages = afm.pages as unknown as Record<string, Page>;
@@ -42,13 +42,13 @@ function mark(out: Map<number, Box[]>, table: { pages: number[] }, g: Grid, x: {
 const ordered = (out: Map<number, Box[]>, table: { pages: number[] }) =>
   [...table.pages].reverse().filter(p => out.has(p)).map(page => ({ page, boxes: out.get(page)! }));
 
-export function openDistancePoh(to: boolean, x: Cond, q: ReturnType<typeof landing>) {
+export function openDistancePoh(to: boolean, x: Cond, q: ReturnType<typeof landing>, flaps: Flaps = 'ldg') {
   $('poh-alts').replaceChildren();
-  const table = to ? afm.to : afm.ldg, g = to ? perf.run : perf.ldgRoll, pa = pressureAlt(x.elev, x.qnh), out = new Map<number, Box[]>();
+  const abn = !to && flaps !== 'ldg', table = to ? afm.to : abn ? afm.abn : afm.ldg, g = to ? perf.run : abn ? perf.abnRoll : perf.ldgRoll, pa = pressureAlt(x.elev, x.qnh), out = new Map<number, Box[]>();
   const c = mark(out, table, g, { mass: x.mass, pa, oat: x.oat }, 2, true), [m, j, k] = [c.mass[1], c.pa[1], c.oat[1]];
   const corr = to ? 240 : 267, slope = to ? x.slope : -x.slope;
   const keys = [x.head > 0 && 'head', x.head < 0 && 'tail', x.grass && 'g' + x.grass, x.wet && (x.grass ? 'wet' : !to && 'pwet'), x.soft && x.grass && (to ? 'soft' : 'wet'), slope > 0 && 'slope'].filter(Boolean) as string[];
-  show(to ? 'AFM take-off distance' : 'AFM landing distance', [
+  show(to ? 'AFM take-off distance' : abn ? `AFM landing distance, flaps ${flaps === 'to' ? 'T/O' : 'UP'}` : 'AFM landing distance', [
     `${r(x.mass)} kg, pressure altitude ${r(pa)} ft, ${x.oat} °C`,
     `Next higher table value (${g.mass[m]} kg, ${g.pa[j]} ft, ${g.oat[k]} °C): roll ${table.roll[m][j][k]} m, 50 ft ${table.dist[m][j][k]} m`,
     `Interpolated: roll ${up(q.table.roll)} m, 50 ft ${up(q.table.dist)} m`,
@@ -58,10 +58,10 @@ export function openDistancePoh(to: boolean, x: Cond, q: ReturnType<typeof landi
 }
 
 /** Without a result the pages can still be read, with nothing marked. */
-export function openPohPages(kind: 'to' | 'ldg' | 'tfd' | Speed) {
+export function openPohPages(kind: 'to' | 'ldg' | 'abn' | 'ga' | 'tfd' | Speed) {
   $('poh-alts').replaceChildren();
-  const rest = { to: [240], ldg: [267], tfd: [], vy: [249], vc: [254] }[kind];
-  show({ to: 'AFM take-off distance', ldg: 'AFM landing distance', vy: 'AFM climb, Vy', vc: 'AFM climb, cruise climb', tfd: 'AFM climb to cruise' }[kind],
+  const rest = { to: [240], ldg: [267], abn: [267], ga: [283], tfd: [], vy: [249], vc: [254] }[kind];
+  show({ to: 'AFM take-off distance', ldg: 'AFM landing distance', vy: 'AFM climb, Vy', vc: 'AFM climb, cruise climb', tfd: 'AFM climb to cruise', abn: 'AFM landing distance, flaps T/O or UP', ga: 'AFM go-around climb' }[kind],
     ['No result, so nothing is marked.'], [...[...afm[kind].pages].reverse(), ...rest].map(page => ({ page, boxes: [] })));
 }
 
@@ -102,4 +102,14 @@ export function openCruisePoh(x: Cond, q: ReturnType<typeof toCruise>) {
     `Interpolated, cruise minus airfield: ${up(q.time)} min, ${up(q.fuel * 10) / 10} gal, ${up(q.air)} NM in still air`,
     `Ground distance ${up(q.dist)} NM with ${r(Math.abs(q.head))} kt mean ${q.head < 0 ? 'tailwind' : 'headwind'}`,
   ], ordered(out, afm.tfd));
+}
+
+export function openGoAroundPoh(x: Cond, q: ReturnType<typeof goAround>) {
+  $('poh-alts').replaceChildren();
+  const out = new Map<number, Box[]>(), c = mark(out, afm.ga, perf.ga, { mass: x.mass, pa: q.pa, oat: x.oat }, 1, true), [m, j, k] = [c.mass[1], c.pa[1], c.oat[1]];
+  show('AFM go-around climb', [
+    `${r(x.mass)} kg, pressure altitude ${r(q.pa)} ft, ${x.oat} °C`,
+    `Next higher table value (${perf.ga.mass[m]} kg, ${perf.ga.pa[j]} ft, ${perf.ga.oat[k]} °C): ${afm.ga.roc[m][j][k]} fpm`,
+    `Interpolated ${Math.floor(q.roc)} fpm / GS ${r(q.gs)} kt × 0.98 = ${(Math.floor(q.grad * 10) / 10).toFixed(1)}% (TAS ${r(q.tas)} kt)`,
+  ], [...ordered(out, afm.ga), { page: 283, boxes: [] }]);
 }

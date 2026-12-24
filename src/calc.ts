@@ -1,4 +1,4 @@
-import type { Calibration, Corr, Grid, Line, PerfData, Speed } from './perfdata';
+import type { Calibration, Corr, Flaps, Grid, Line, PerfData, Speed } from './perfdata';
 export const L_PER_GAL = 3.785411784;
 export const GAL_KG = L_PER_GAL * 0.84; // fuel density used by the AFM loading table (06-11)
 /** De-icing fluid at 1.1 kg/l (Supplement S003, 6.4). */
@@ -80,9 +80,19 @@ export function takeoff(d: PerfData, x: Cond) {
   const pa = pressureAlt(x.elev, x.qnh), q = distances(d.to, x, lookup(d.run, x.mass, pa, x.oat), lookup(d.dist, x.mass, pa, x.oat), x.slope);
   return { ...q, run: q.roll };
 }
-export function landing(d: PerfData, x: Cond) {
-  const pa = pressureAlt(x.elev, x.qnh);
-  return distances(d.ldg, x, lookup(d.ldgRoll, x.mass, pa, x.oat), lookup(d.ldgDist, x.mass, pa, x.oat), -x.slope);
+export function landing(d: PerfData, x: Cond, flaps: Flaps = 'ldg') {
+  const pa = pressureAlt(x.elev, x.qnh), ldg = flaps === 'ldg';
+  return distances(d.ldg, x, lookup(ldg ? d.ldgRoll : d.abnRoll, x.mass, pa, x.oat), lookup(ldg ? d.ldgDist : d.abnDist, x.mass, pa, x.oat), -x.slope);
+}
+export const vref = (d: PerfData, flaps: Flaps, mass: number) => speed(d.speeds[({ ldg: 'vref', to: 'vrefTo', up: 'vrefUp' } as const)[flaps]], mass);
+const trueSpeed = (kcas: number, pa: number, oat: number) => kcas / Math.sqrt((1 - 6.8756e-6 * pa) ** 5.2559 * 288.15 / (oat + 273.15));
+/** Go-around at airfield height: flaps LDG, gear down, max power, at vREF. Gradient with ground speed, as for the climb. */
+export function goAround(d: PerfData, x: Cond) {
+  const pa = pressureAlt(x.elev, x.qnh), roc = lookup(d.ga, x.mass, pa, x.oat);
+  const tas = trueSpeed(cas(d.cas.vy, vref(d, 'ldg', x.mass)), pa, x.oat), gs = Math.sqrt(Math.max(0, tas ** 2 - x.cross ** 2)) - x.head;
+  if (!Number.isFinite(gs)) throw new OutOfRange('Wind missing');
+  if (roc <= 0 || gs <= 0) throw new OutOfRange('No climb');
+  return { roc, tas, gs, pa, grad: roc / gs * 0.98 };
 }
 
 /** Rule of thumb: from the surface to 2000 ft AGL the wind doubles and veers 30° to the right, constant above. */
@@ -94,7 +104,7 @@ export function windAloft(head: number, cross: number, agl: number, model: boole
 /** Climb straight ahead on the runway track. h = height above the airfield in ft. */
 export function climbAt(d: PerfData, x: Cond, key: Speed, model: boolean, h: number) {
   const pa = pressureAlt(x.elev, x.qnh) + h, t = x.oat - 1.98 * h / 1000, roc = lookup(d.roc[key], x.mass, pa, t);
-  const sigma = (1 - 6.8756e-6 * pa) ** 5.2559 * 288.15 / (t + 273.15), tas = cas(d.cas[key], speed(d.speeds[key], x.mass)) / Math.sqrt(sigma), w = windAloft(x.head, x.cross, h, model);
+  const tas = trueSpeed(cas(d.cas[key], speed(d.speeds[key], x.mass)), pa, t), w = windAloft(x.head, x.cross, h, model);
   const gs = Math.sqrt(Math.max(0, tas ** 2 - w.cross ** 2)) - w.head;
   if (roc <= 0 || gs <= 0) throw new OutOfRange('No climb');
   return { roc, tas, gs, wind: w, pa, oat: t, grad: roc / gs * 0.98 }; // AFM formula, with ground speed instead of TAS

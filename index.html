@@ -85,8 +85,11 @@
       <div class="f"><span>Crosswind</span><input id="l-cross" inputmode="decimal" aria-label="Crosswind"><em>kt</em><button type="button" id="l-xflip" class="ic"></button></div>
       <div class="read"><span>Landing mass</span><b id="l-mass"></b></div></div>
     <p class="hint" id="l-cmsg"></p><button id="l-back" class="wide">Use wind field again</button></section>
-  <section><div class="head"><h2>Landing</h2><button type="button" id="l-poh">POH</button></div><p class="start" id="l-title"></p>
-    <div class="strip" id="l-strip" role="img"></div><div class="outs"><div><span>Ground roll</span><b id="l-o1"></b></div><div><span>Landing distance</span><b id="l-o2"></b></div><div><span>Reserve</span><b id="l-o3"></b></div><div><span>Vref</span><b id="l-o4"></b></div></div><p class="msg" id="l-msg" role="status"></p></section>
+  <section><div class="head"><h2>Landing</h2><button type="button" id="l-poh">POH</button></div><h3>Flaps · vREF in KIAS</h3><div class="seg" id="l-flaps"></div><p class="hint warn" id="l-flapmsg"></p><p class="start" id="l-title"></p>
+    <div class="strip" id="l-strip" role="img"></div><div class="outs"><div><span>Ground roll</span><b id="l-o1"></b></div><div><span>Landing distance</span><b id="l-o2"></b></div><div><span>Reserve</span><b id="l-o3"></b></div><div><span>vREF</span><b id="l-o4"></b></div></div><p class="msg" id="l-msg" role="status"></p></section>
+  <section><div class="head"><h2>Go-around</h2><button type="button" id="ga-poh">POH</button></div>
+    <div class="outs three"><div><span>Rate of climb</span><b id="ga-roc"></b></div><div><span>Gradient</span><b id="ga-grad"></b></div><div><span>Gradient</span><b id="ga-ftnm"></b></div></div>
+    <p class="msg" id="ga-msg" role="status"></p><p class="hint" id="ga-note"></p></section>
 </div>
 <div id="tab-settings" class="tab">
   <section><h2>Safety factors</h2><div class="grid"><label class="f"><span>Takeoff distance</span><input id="ft" inputmode="decimal"><em>×</em></label><label class="f"><span>Landing distance</span><input id="fl" inputmode="decimal"><em>×</em></label></div><p class="hint">The factor is applied to the distance over 50 ft and compared with TORA or LDA. It sets the colour of the result.</p></section>

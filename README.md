@@ -17,4 +17,5 @@ Offline takeoff, climb and landing performance web app for the Diamond DA50. **D
 - Wind model: doubles and veers 30° right from the surface to 2000 ft AGL, constant above.
 - Climb tables: take-off climb (Vy 79 KIAS, flaps T/O) and cruise climb (94 KIAS, flaps UP), both at 90% power. Gradient = rate of climb / ground speed × 0.98.
 - Climb to cruise: AFM time, fuel and distance tables (05-19 to 05-21, ISA), cruise value minus airfield value; ground distance corrected for the mean headwind.
+- Landing with flaps LDG (05-25 to 05-27) or T/O and UP (05-28 to 05-30), vREF per flap position and mass (04-45). Go-around climb (05-31 to 05-34).
 - AFM data and page images: `python3 scripts/build-afm.py <AFM.pdf>` (issue 018; check the page numbers for a new issue).

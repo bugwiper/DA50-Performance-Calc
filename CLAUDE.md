@@ -76,6 +76,10 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - Abweichende Temperatur: AFM-Werte bleiben Hauptanzeige, darunter Zeit und Distanz aus den Steigtabellen. Fuel nur laut AFM.
 - Graph unter der Steigtabelle: Höhe über Ground Distance, folgt der gewählten Geschwindigkeit.
 
+**Landing** (vom Nutzer am 24.12.2026 gewünscht)
+- Klappen LDG, T/O oder UP mit vREF je Masse. Die Wahl wird nicht gespeichert, die App startet immer mit LDG.
+- Go-around-Karte: AFM-Steigrate am Platz (Flaps LDG, Fahrwerk aus, MAX), Gradient mit Ground Speed × 0,98. Kein Cruise Tab (ohne Höhenwind nicht sinnvoll).
+
 **AFM-Rechnung (vom Nutzer entschieden)**
 - Bodenzuschläge (Gras, soft, Gefälle) multiplizieren und wirken nur auf die Rollstrecke. 50-ft-Strecke = Rollstrecke mit Zuschlägen + (50 ft − Roll ohne Bodenzuschläge).
 - Wind wirkt auf beide Strecken, ebenso „wet paved“ bei der Landung (+15 %).

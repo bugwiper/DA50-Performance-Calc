@@ -1,8 +1,8 @@
-import { perf, type Speed } from './perfdata';
+import { perf, type Flaps, type Speed } from './perfdata';
 import { initUpdates } from './update';
 import { drawGraph } from './graph';
-import { openClimbPoh, openCruisePoh, openDistancePoh, openPohPages } from './poh';
-import { GAL_KG, up, tksKg, climbProfile, climbTable, toCruise, OutOfRange, densityAlt, heading, heightAtDer, landing, num, parseWind, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
+import { openClimbPoh, openCruisePoh, openGoAroundPoh, openDistancePoh, openPohPages } from './poh';
+import { GAL_KG, up, tksKg, climbProfile, climbTable, toCruise, OutOfRange, goAround, vref, densityAlt, heading, heightAtDer, landing, num, parseWind, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
 import { fetchCheckwx, fetchMetar, sourceOf, wxFromMetar, metarTime, parseMetar } from './metar';
 import { byId, km, loadAirports, nearest, search, type Airport, type Runway } from './airports';
 
@@ -48,6 +48,9 @@ const btn = (text: string, on: boolean, f: () => void) => { const b = el('button
 const put = (id: string, v: number, unit = '') => { const e = $(id); e.textContent = Number.isFinite(v) ? String(v).replace('-', '−') : '–'; if (unit && Number.isFinite(v)) e.append(el('small', unit)); };
 const deg = (x: number) => String(Math.round(x) % 360 || 360).padStart(3, '0');
 const legs: P[] = ['t', 'l'];
+// not stored: an abnormal flap position must not carry over to the next time the app is opened
+let flaps: Flaps = 'ldg';
+const FLAPS: [Flaps, string][] = [['ldg', 'LDG'], ['to', 'T/O'], ['up', 'UP']];
 const LF = ['dir', 'len', 'elev', 'slope', 'qnh', 'oat', 'ixname', 'ixtora', 'metar'] as const;
 const rwKey = (g: Leg) => g.ap && g.rw ? `${g.ap}/${g.rw}` : '';
 const lenKey = (p: P) => rwKey(S[p]) && `${p}:${rwKey(S[p])}`;
@@ -104,18 +107,20 @@ function missing(g: Leg) {
 }
 
 /** Runway always fills the width; everything on it is to scale. a = roll, b = distance over 50 ft, roll may start late (landing). */
-function strip(id: string, o: { L: number; s: number; roll: [number, number]; dist: [number, number]; f: number; num: string; cut: string; res: number; endLabel: string; desc: string }) {
+function strip(id: string, o: { L: number; s: number; roll: [number, number]; dist: [number, number]; f: number; names: [string, string, string]; num: string; cut: string; res: number; endLabel: string; desc: string }) {
   const W = Math.max(o.L * 1.1, Math.min(o.L * 1.45, Math.max(o.roll[1], o.dist[1], o.f) + o.L * 0.03)), pc = (x: number) => Math.min(100, x / W * 100) + '%', out: HTMLElement[] = [];
   const add = (cls: string, a: number, b?: number, text = '') => { const e = el('div', text, cls); e.style.left = pc(a); if (b !== undefined) e.style.width = `calc(${pc(b)} - ${pc(a)})`; out.push(e); return e; };
   if (o.s > 0) add('cut', 0, o.s);
   add('pave', o.s, o.L); add('cl', o.s, o.L).style.marginLeft = '2px'; const n = add('num', o.s, undefined, o.num); n.style.marginLeft = '4px';
   const end = o.roll[1];
   if (o.res > 0) { const r = add('resv', end, o.L); if ((o.L - end) / W > 0.3) r.append(el('span', `Reserve ${Math.floor(o.res)} m`)); }
-  for (const [c, [a, b]] of [['b1', o.roll], ['b2', o.dist]] as [string, [number, number]][]) { if (a < o.L) add('b ' + c, a, Math.min(b, o.L)); if (b > o.L) add('b o ' + c, Math.max(a, o.L), b); }
-  add('fac', o.f); add('der', o.L); const l = add('lab', o.L, undefined, o.endLabel); l.style.transform = 'translateX(-100%)'; if (o.s > 0) add('lab', o.s, undefined, o.cut).style.transform = o.s / W > 0.12 ? 'translateX(-50%)' : '';
+  // one labelled bar each; the part beyond the runway end turns red
+  const bars: [string, [number, number]][] = [['b1', o.roll], ['b2', o.dist], ['b3', [o.s, o.f]]];
+  bars.forEach(([c, [a, b]], i) => { add('name ' + c, 0, undefined, o.names[i]);
+    if (a < o.L) add('b ' + c, a, Math.min(b, o.L)); if (b > o.L) add('b o ' + c, Math.max(a, o.L), b); });
+  add('der', o.L); const l = add('lab', o.L, undefined, o.endLabel); l.style.transform = 'translateX(-100%)'; if (o.s > 0) add('lab', o.s, undefined, o.cut).style.transform = o.s / W > 0.12 ? 'translateX(-50%)' : '';
   $(id).replaceChildren(...out); $(id).setAttribute('aria-label', o.desc);
 }
-const key = (a: string, b: string, f: string) => `${a}: dark bar. ${b}: light bar. Orange line: ×${f}.`;
 
 function drawLeg(p: P, from?: string) {
   const g = S[p], to = p === 't', a = airport(g), r = runway(g), id = (s: string) => `${p}-${s}`, m = mass(), kg = to ? m.tom : m.tom - z(S.burn) * GAL_KG;
@@ -172,7 +177,8 @@ function drawLeg(p: P, from?: string) {
   // result
   const title = $(id('title')), msg = $(id('msg')), fac = num(to ? S.ft : S.fl), x = cond(g, kg), n = missing(g), name = g.rw || (g.dir ? String(Math.round(heading(g.dir) / 10) || 36).padStart(2, '0') : '');
   const lim = to ? 'TORA' : 'LDA'; title.className = 'start' + (isIx ? ' ix' : '');
-  title.textContent = name && avail > 0 ? `Rwy ${name}${isIx ? ` from ${g.ixname || 'intersection'}` : to ? ', full length' : ''}, ${lim} ${avail} m${isIx && full > avail ? ` (−${full - avail} m)` : ''}` : '';
+  const abn = !to && flaps !== 'ldg' ? `, flaps ${flaps === 'to' ? 'T/O' : 'UP'}` : '';
+  title.textContent = name && avail > 0 ? `Rwy ${name}${isIx ? ` from ${g.ixname || 'intersection'}` : to ? ', full length' : ''}, ${lim} ${avail} m${isIx && full > avail ? ` (−${full - avail} m)` : ''}${abn}` : '';
   let cls = '', text = '', sum = '', out: { a: number; b: number; res: number; opt?: ClimbOpt } | null = null;
   if (!(fac >= 1)) n.push('safety factor of 1 or more in Settings'); if (!Number.isFinite(kg)) n.push('mass');
   if (!(avail > 0)) n.push(isIx ? 'TORA from the intersection' : lim); else if (isIx && avail > full) n.push('an intersection TORA shorter than the full length');
@@ -180,21 +186,21 @@ function drawLeg(p: P, from?: string) {
   try {
     if (kg > (to ? perf.mtom : perf.mlm)) throw new Error(`Above max ${to ? 'takeoff' : 'landing'} mass`);
     if (n.length) throw new Error('Enter ' + n.join(', '));
-    const q = to ? takeoff(perf, x) : landing(perf, x), a1 = up(q.roll), b1 = up(q.dist), res = avail - (to ? a1 : b1);
-    pohDist[p] = () => openDistancePoh(to, x, q);
+    const q = to ? takeoff(perf, x) : landing(perf, x, flaps), a1 = up(q.roll), b1 = up(q.dist), res = avail - (to ? a1 : b1);
+    pohDist[p] = () => openDistancePoh(to, x, q, flaps);
     out = { a: a1, b: b1, res };
     if (res < 0) { cls = 'bad'; text = to ? `Runway too short: lift-off ${-res} m past the DER.` : `Runway too short by ${-res} m.`; }
     else if (b1 * fac <= avail) { cls = 'ok'; text = `Fits, including factor ${fac}: ${up(b1 * fac)} m of ${avail} m.`; }
     else { cls = 'warnc'; text = to && b1 > avail ? `50 ft is reached only ${b1 - avail} m past the DER.` : `Fits, but not with factor ${fac}: ${up(b1 * fac)} m needed.`; }
     const s = Number.isFinite(full) && isIx ? full - avail : 0, L = s + avail;
-    strip(id('strip'), { L, s, roll: to ? [s, s + a1] : [b1 - a1, b1], dist: [s, s + b1], f: s + b1 * fac, num: name, cut: g.ixname || 'Start', res, endLabel: to ? 'DER' : 'End', desc: `${title.textContent}. ${to ? 'Run' : 'Roll'} ${a1} m, distance ${b1} m, reserve ${res} m.` });
-    sum = `${Math.round(kg)} kg · Rwy ${name}${isIx ? '/' + (g.ixname || 'int') : ''} · ${to ? 'Run ' + a1 : 'Dist ' + b1} m · Reserve ${String(res).replace('-', '−')} m`;
+    strip(id('strip'), { L, s, roll: to ? [s, s + a1] : [b1 - a1, b1], dist: [s, s + b1], f: s + b1 * fac, names: [`${to ? 'T/O run' : 'Ground roll'} ${a1} m`, `Over 50 ft ${b1} m`, `With factor ${fac}: ${up(b1 * fac)} m`], num: name, cut: g.ixname || 'Start', res, endLabel: to ? 'DER' : 'End', desc: `${title.textContent}. ${to ? 'Run' : 'Roll'} ${a1} m, distance ${b1} m, with factor ${up(b1 * fac)} m, reserve ${res} m.` });
+    sum = `${Math.round(kg)} kg · Rwy ${name}${isIx ? '/' + (g.ixname || 'int') : ''}${abn.replace(', flaps', ' · Flaps')} · ${to ? 'Run ' + a1 : 'Dist ' + b1} m · Reserve ${String(res).replace('-', '−')} m`;
   } catch (e) { text = (e as Error).message; cls = /^Enter/.test(text) ? '' : 'bad'; if (!clim && !/^Enter/.test(text)) clim = text; sum = `${Number.isFinite(kg) ? Math.round(kg) + ' kg · ' : ''}${text}`; }
   if (!out) pohDist[p] = null;
   $(id('strip')).hidden = !out; put(id('o1'), out?.a ?? NaN, 'm'); put(id('o2'), out?.b ?? NaN, 'm'); put(id('o3'), out?.res ?? NaN, 'm'); $(id('o3')).className = cls;
-  msg.className = 'msg ' + cls; msg.textContent = text; if (out) { const k = el('span', key(to ? 'Run' : 'Roll', 'Distance over 50 ft', String(fac)), 'hint'); k.style.display = 'block'; msg.append(k); }
+  msg.className = 'msg ' + cls; msg.textContent = text;
   if (S.tab === (to ? 'takeoff' : 'landing')) { $('sum').replaceChildren(...(wxFlag ? [el('b', '⚠ WX', 'wx'), ' · '] : []), sum); $('sum').className = cls; }
-  if (!to) { put('l-o4', Math.round(speed(perf.speeds.vref, kg)), 'KIAS'); return; }
+  if (!to) { put('l-o4', Math.round(vref(perf, flaps, kg)), 'KIAS'); drawFlaps(kg); drawGoAround(x, n.filter(q => !/TORA|LDA|factor/.test(q)).join(', ')); return; }
   drawClimb(x, clim, out ? { tora: avail, run: out.a, dist: out.b } : null, n);
 }
 function drawClimb(x: Cond, problem: string, o: { tora: number; run: number; dist: number } | null, n: string[]) {
@@ -218,6 +224,21 @@ function drawClimb(x: Cond, problem: string, o: { tora: number; run: number; dis
   let h = NaN; try { if (o && !problem) h = heightAtDer(perf, x, { ...opt, ...o }); } catch { /* no climb */ } put('t-o4', Math.floor(h / 10) * 10, 'ft');
   $('c-msg').textContent = problem ? 'Climb: ' + (n.length ? 'enter ' + problem : problem) + '.' : 'AFM climb tables at 90% power: flaps T/O from the take-off climb table, flaps UP from the cruise climb table. Gradient = rate of climb / ground speed × 0.98. ' + (S.model ? 'Wind doubles and veers 30° right up to 2000 ft above the airport, then stays constant. ' : 'Airport wind is used at all altitudes. ')
     + (S.total ? `Actual: runway left after the takeoff distance counts. Lift-off at DER: conservative. Up to 50 ft from the takeoff distance, then with the chosen speed. Gradient counts from 16 ft above the DER, straight ahead. Acceleration and retraction are not included.${o ? '' : ' Gradients need a takeoff result.'}` : 'Values apply to the moment of passing each altitude.');
+}
+function drawFlaps(kg: number) {
+  $('l-flaps').replaceChildren(...FLAPS.map(([k, t]) => { const v = vref(perf, k, kg); return btn(`${t} · ${Number.isFinite(v) ? v : '–'}`, flaps === k, () => { flaps = k; }); }));
+  $('l-flapmsg').textContent = flaps === 'ldg' ? '' : `Abnormal flap position: flaps ${flaps === 'to' ? 'T/O' : 'UP'}. The AFM gives one distance table for flaps T/O and UP.`;
+}
+function drawGoAround(x: Cond, problem: string) {
+  let q: ReturnType<typeof goAround> | null = null, msg = '';
+  if (problem) msg = 'Enter ' + problem + '.';
+  else try { if (x.mass > perf.mlm) throw new OutOfRange('Above max landing mass'); q = goAround(perf, x); } catch (e) { if (!(e instanceof OutOfRange)) throw e; msg = e.message + '.'; }
+  const dn = (v: number, s: number) => Math.floor(v / s + 1e-9) * s;
+  put('ga-roc', q ? dn(q.roc, 5) : NaN, 'fpm'); put('ga-grad', q ? +dn(q.grad, 0.1).toFixed(1) : NaN, '%'); put('ga-ftnm', q ? dn(q.grad * 60.76, 10) : NaN, 'ft/NM');
+  $('ga-msg').className = 'msg'; $('ga-msg').textContent = msg;
+  const v = vref(perf, 'ldg', x.mass);
+  $('ga-note').textContent = `AFM go-around climb at the airfield: MAX power, flaps LDG, gear extended, ${Number.isFinite(v) ? `vREF ${v} KIAS` : 'vREF'}. Gradient = rate of climb / ground speed × 0.98, with the airport wind.` + (flaps === 'ldg' ? '' : ' It applies to flaps LDG only, not to the flap position selected above.');
+  $('ga-poh').onclick = () => q ? openGoAroundPoh(x, q) : openPohPages('ga');
 }
 /** Returns the cruise altitude in ft MSL for the graph. */
 function drawCruise(x: Cond, problem: string) {
@@ -297,7 +318,7 @@ function locate(p: P, pick?: (l: { a: Airport; note: string }[]) => void) {
     if (n[0]?.d < 4) { setAirport(p, n[0].a); $(p + '-apmsg').textContent ||= 'Found by location.'; draw(); } else if (pick) { msg.textContent = 'Not at an airport. Nearest ones:'; pick(n.map(({ a, d }) => ({ a, note: Math.round(d / 1.852) + ' NM' }))); }
   }, () => { if (pick) msg.textContent = 'Location not available. Search for the airport instead.'; }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
 }
-for (const p of legs) $(p + '-poh').onclick = () => (pohDist[p] ?? (() => openPohPages(p === 't' ? 'to' : 'ldg')))();
+for (const p of legs) $(p + '-poh').onclick = () => (pohDist[p] ?? (() => openPohPages(p === 't' ? 'to' : flaps === 'ldg' ? 'ldg' : 'abn')))();
 $('c-poh').onclick = () => pohClimb ? pohClimb() : openPohPages(S.climbSpeed);
 $('t-full').onclick = () => { S.t.ix = false; draw(); }; $('t-ix').onclick = () => { S.t.ix = true; draw(); };
 $('t-ixsave').onclick = () => { const g = S.t, k = rwKey(g); S.ixs[k] = [...(S.ixs[k] ?? []).filter(x => x.name !== g.ixname), { name: g.ixname, tora: g.ixtora }]; draw(); };
