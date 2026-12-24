@@ -2,7 +2,7 @@
 
 Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Ziel: GitHub Pages, auf dem iPhone/iPad als Homescreen-App, offline nutzbar. Privates Projekt eines IFR-Piloten.
 
-**Status (22.12.2026): klickbarer UI-Entwurf. Alle Leistungswerte in `src/perfdata.ts` sind erfunden.** Solange `demo: true` gesetzt ist, muss der Warnhinweis sichtbar bleiben.
+**Status (24.12.2026): AFM-Werte übernommen, vom Nutzer noch nicht gegengelesen (`verified: false`).** Solange das so ist, muss der Warnhinweis sichtbar bleiben.
 
 ## Befehle
 - `npm install`, `npm run dev`, `npm test`, `npm run build`
@@ -10,7 +10,9 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 
 ## Aufbau
 - `src/calc.ts`: reiner Rechenkern ohne DOM. Hier gehört alle Rechenlogik hin, mit Tests in `test/`.
-- `src/perfdata.ts`: Handbuchtabellen, Korrekturen, Geschwindigkeiten (derzeit Demo)
+- `src/perfdata.ts`: Korrekturfaktoren, Geschwindigkeiten, Limits (mit AFM-Seite)
+- `src/afm.json`, `public/poh/`: Tabellen, Markierungspositionen und Seitenbilder, erzeugt mit `python3 scripts/build-afm.py poh/POH_DA50.pdf` (braucht poppler). Nicht von Hand ändern.
+- `src/poh.ts`: Overlay mit markierten AFM-Seiten
 - `src/metar.ts`: METAR-Parser und CheckWX-Abruf
 - `src/airports.ts`, `public/airports.json`: Flugplätze (OurAirports)
 - `src/main.ts`, `src/style.css`, `index.html`: Oberfläche, kein Framework
@@ -21,7 +23,7 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - Nie über den oberen Tabellenrand extrapolieren, sondern kein Ergebnis zeigen. Unterhalb des kleinsten Tabellenwerts gilt der kleinste Wert (konservativ).
 - Strecken aufrunden, Gradienten und Steigraten abrunden.
 - Rücken- und Seitenwind auf ganze kt aufrunden, Gegenwind abrunden.
-- Handbuchwerte nie schätzen oder aus dem Gedächtnis ergänzen. Unleserliches nachfragen. Übernommene Tabellen dem Nutzer zum Gegenlesen vorlegen, erst danach `demo: false`.
+- Handbuchwerte nie schätzen oder aus dem Gedächtnis ergänzen. Unleserliches nachfragen. Übernommene Tabellen dem Nutzer zum Gegenlesen vorlegen, erst danach `verified: true`.
 - Fehlende Eingaben ergeben eine klare Meldung und nie ein altes Ergebnis.
 
 ## Entschieden
@@ -58,9 +60,19 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - Total-Gradient zählt ab 16 ft über dem DER, geradeaus. „Actual“ rechnet die restliche Bahn als Vorteil an, „DER“ nimmt Abheben am DER an. Über 50 % Anzeige „>50“.
 - Zeilen: MSL bis 10.000 ft in 1000er-Schritten, dann 12.000 und 14.000 ft.
 
+**AFM-Rechnung (vom Nutzer entschieden)**
+- Bodenzuschläge (Gras, soft, Gefälle) multiplizieren und wirken nur auf die Rollstrecke. 50-ft-Strecke = Rollstrecke mit Zuschlägen + (50 ft − Roll ohne Bodenzuschläge).
+- Wind wirkt auf beide Strecken, ebenso „wet paved“ bei der Landung (+15 %).
+- Landung auf Gras: wet und soft zählen je +10 %.
+- Keine Rückenwindgrenze. Alles soll eingebbar sein.
+- Geschwindigkeiten nach Massebereich (nächsthöherer Wert). Spritdichte 0,84 kg/l (AFM 06-11).
+- Gradient = ROC / Ground Speed × 0,98; TAS aus KCAS (AFM 05-03) und Temperatur in der Höhe (2 °C/1000 ft).
+- Die AFM-Seiten und Werte werden mit veröffentlicht. Späteres Hosting klärt der Nutzer mit den Stakeholdern.
+- Flugzeug mit TKS (S003) und Klimaanlage (S007). TKS zählt zur Masse (Gallonen, 1,1 kg/l, Tank 8,3 gal; S003 6.4 und 2.16).
+
 ## Offen
 1. Ansicht der Steigtabelle: Vergleich beider Geschwindigkeiten (derzeit Standard) oder eine Geschwindigkeit; „Actual“ behalten oder nur „DER“? Der Nutzer entscheidet nach dem Testen.
-2. Handbuchtabellen fehlen: Startstrecke, Steigleistung Vy/Vclimb, Landestrecke, Geschwindigkeiten nach Masse, alle Fußnoten, Rechenbeispiele, Revisionsstand. Auch MTOM, max. Landemasse, ausfliegbarer Kraftstoff (49 gal) und Rückenwindgrenze (10 kt) am Handbuch prüfen.
+2. Nutzer liest die Werte über den POH-Button gegen. S003 (`poh/TKS_DA50.pdf`, Rev. 3): saubere Luft ohne Leistungsänderung. Die Eiswerte (Cruise Climb, Landung Flaps T/O) sind noch nicht in der App. S007 (Klima) fehlt noch.
 3. CheckWX-Abruf ist nur mit nachgestellten Antworten getestet. Zuerst klären, ob CORS von GitHub Pages aus geht. Falls nicht: kleiner Proxy, z. B. Cloudflare Worker.
 4. GPS, Installation und Offline-Betrieb auf einem echten iPhone testen.
 5. Leermasse 1450 kg ist nur ein Platzhalter. Der Schwerpunkt wird nicht geprüft.
@@ -73,6 +85,5 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 5. Deployment, Offline-Test, danach einige Flüge parallel zur Handrechnung
 
 ## Vertraulich
-- Ein kostenloses GitHub-Konto braucht für Pages ein öffentliches Repo. Handbuchseiten gehören deshalb nie ins Repo: Ablage in `docs/afm/`, vor dem ersten Commit in `.gitignore` eintragen.
-- Übernommene Tabellen wären ebenfalls öffentlich. Vorschlag: verschlüsselt ablegen, einmalige Passworteingabe in der App. Vor dem Push mit dem Nutzer klären.
+- Die PDFs in `poh/` bleiben in `.gitignore`.
 - CheckWX-Schlüssel nie in Code oder Repo. Jeder Nutzer trägt seinen eigenen in den Einstellungen ein.

@@ -1,27 +1,32 @@
-// ⚠ DEMO DATA. Invented numbers, only to try the app. Replace with the DA50 AFM tables.
-export interface Grid { mass: number[]; pa: number[]; oat: number[]; v: number[][][] }
+// Tables: src/afm.json, generated from the AFM by scripts/build-afm.py. Factors and speeds: typed in by hand,
+// each with its AFM page. Not yet proofread by the pilot (verified: false).
+import afm from './afm.json';
+export interface Grid { mass: number[]; pa: number[]; oat: number[]; v: (number | null)[][][] }
+/** One speed per mass band: up to mass[0], up to mass[1], ... */
 export interface Line { mass: number[]; kt: number[] }
+export interface Calibration { ias: number[]; cas: number[] }
 export type Speed = 'vy' | 'vc';
-export interface Corr { headPerKt: number; tailPerKt: number; grass: [number, number, number]; grassWet: number; soft: number; slopePerPct: number }
+export interface Corr { headPerKt: number; tailPerKt: number; grass: number[]; grassWet: number; soft: number; slopePerPct: number; pavedWet: number }
 export interface PerfData {
-  demo: boolean; source: string; mtom: number; mlm: number; maxFuelGal: number; maxTailwind: number;
+  verified: boolean; source: string; mtom: number; mlm: number; maxFuelGal: number; maxTksGal: number; minIceTksGal: number; demonstratedCross: number;
   run: Grid; dist: Grid; ldgRoll: Grid; ldgDist: Grid;       // m
   roc: Record<Speed, Grid>;                                 // ft/min
   speeds: { vr: Line; v50: Line; vref: Line } & Record<Speed, Line>;   // KIAS
+  cas: Record<Speed, Calibration>;
   to: Corr; ldg: Corr;
 }
-const mass = [1600, 1800, 1999], pa = [0, 2000, 4000, 6000, 8000, 10000, 12000, 14000, 16000], oat = [-30, -20, -10, 0, 10, 20, 30, 40, 50];
-const make = (f: (m: number, p: number, t: number) => number, step: number): Grid =>
-  ({ mass, pa, oat, v: mass.map(m => pa.map(p => oat.map(t => Math.round(f(m, p, t) / step) * step))) });
-const dens = (p: number, t: number) => Math.pow(1 - 6.8756e-6 * p, 5.2559) * 288.15 / (t + 273.15);
-const roc = (k: number) => make((m, p, t) => k * (1000 * (1999 / m) ** 1.6 - 0.03 * p - 5 * (t - 15 + 0.00198 * p)), 10);
-const line = (a: number, b: number): Line => ({ mass: [1600, 1999], kt: [a, b] });
+const grid = (t: { pa: number[]; oat: number[] }, v: (number | null)[][][]): Grid => ({ mass: afm.mass, pa: t.pa, oat: t.oat, v });
+const line = (...kt: number[]): Line => ({ mass: afm.mass, kt });
 export const perf: PerfData = {
-  demo: true, source: 'Demo values, not from the AFM', mtom: 1999, mlm: 1999, maxFuelGal: 49, maxTailwind: 10,
-  run: make((m, p, t) => 400 * (m / 1999) ** 2.2 / dens(p, t) ** 1.8, 10), dist: make((m, p, t) => 750 * (m / 1999) ** 2.2 / dens(p, t) ** 1.8, 10),
-  ldgRoll: make((m, p, t) => 350 * (m / 1999) / dens(p, t), 10), ldgDist: make((m, p, t) => 680 * (m / 1999) / dens(p, t), 10),
-  roc: { vy: roc(1), vc: roc(0.92) },
-  speeds: { vr: line(62, 70), v50: line(70, 78), vy: line(82, 90), vc: line(97, 97), vref: line(70, 78) },
-  to: { headPerKt: 0.01, tailPerKt: 0.04, grass: [1.1, 1.2, 1.35], grassWet: 1.1, soft: 1.25, slopePerPct: 0.1 },
-  ldg: { headPerKt: 0.01, tailPerKt: 0.04, grass: [1.15, 1.2, 1.3], grassWet: 1.2, soft: 1, slopePerPct: 0.1 },
+  verified: false, source: afm.source,
+  mtom: 1999, mlm: 1999, maxFuelGal: 49,                   // AFM 02-07, 02-17
+  maxTksGal: 8.3, minIceTksGal: 6.1,                       // Supplement S003, 2.16
+  demonstratedCross: 22,                                   // AFM 05-9
+  run: grid(afm.to, afm.to.roll), dist: grid(afm.to, afm.to.dist),
+  ldgRoll: grid(afm.ldg, afm.ldg.roll), ldgDist: grid(afm.ldg, afm.ldg.dist),
+  roc: { vy: grid(afm.vy, afm.vy.roc), vc: grid(afm.vc, afm.vc.roc) },
+  speeds: { vr: line(59, 64, 68), v50: line(69, 73, 79), vy: line(79, 79, 79), vc: line(94, 94, 94), vref: line(73, 75, 77) }, // AFM 04-5
+  cas: { vy: afm.cas.to, vc: afm.cas.up },                 // AFM 05-5 (flaps T/O), 05-6 (flaps UP)
+  to: { headPerKt: 0.04 / 5, tailPerKt: 0.2 / 5, grass: [1.1, 1.15, 1.25], grassWet: 1.1, soft: 1.45, slopePerPct: 0.14, pavedWet: 1 },  // AFM 05-11
+  ldg: { headPerKt: 0.1 / 20, tailPerKt: 0.1 / 3, grass: [1.1, 1.15, 1.25], grassWet: 1.1, soft: 1.1, slopePerPct: 0.2, pavedWet: 1.15 }, // AFM 05-38
 };

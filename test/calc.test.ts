@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAL_KG, climbAt, climbTable, heading, heightAtDer, landing, lookup, parseWind, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
+import { GAL_KG, cas, cells, speed, tksKg, up, climbAt, climbTable, heading, heightAtDer, landing, lookup, parseWind, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
 import { parseMetar, metarTime } from '../src/metar';
 import { perf } from '../src/perfdata';
 const x: Cond = { mass: 1900, elev: 1300, qnh: 1013.25, oat: 15, head: 0, cross: 0, slope: 0, grass: 0, wet: false, soft: false };
@@ -20,19 +20,48 @@ describe('atmosphere and wind', () => {
     for (const s of ['000/08', '/08', '240/', '24/08', '400/08', '']) expect(parseWind(s)).toBeNull();
   });
   it('heading shorthand', () => { expect(heading('25')).toBe(250); expect(heading('07')).toBe(70); expect(heading('072')).toBe(72); expect(heading('400')).toBeNaN(); });
-  it('fuel', () => expect(49 * GAL_KG).toBeCloseTo(149.1, 0));
+  it('fuel at the AFM density', () => expect(49 * GAL_KG).toBeCloseTo(155.8, 1));
+  it('TKS fluid at 1.1 kg/l', () => { expect(tksKg(0)).toBe(0); expect(tksKg(-1)).toBeNaN(); expect(tksKg(8.3)).toBeCloseTo(34.6, 1); });
 });
+// expected numbers are read off the AFM pages (05-13, 05-15, 05-21, 05-40)
 describe('tables', () => {
-  it('hits grid points exactly', () => perf.run.mass.forEach((m, i) => perf.run.pa.forEach((p, j) => perf.run.oat.forEach((t, k) => expect(lookup(perf.run, m, p, t)).toBeCloseTo(perf.run.v[i][j][k])))));
-  it('midpoint is the mean', () => { const g = perf.run; expect(lookup(g, 1600, 1000, 10)).toBeCloseTo((g.v[0][0][4] + g.v[0][1][4]) / 2); });
-  it('never extrapolates upward, clamps downward', () => { expect(() => lookup(perf.run, 2100, 0, 15)).toThrow(OutOfRange); expect(() => lookup(perf.run, 1900, 0, 55)).toThrow(OutOfRange); expect(lookup(perf.run, 1500, -500, 10)).toBe(perf.run.v[0][0][4]); });
+  it('spot values', () => {
+    expect([lookup(perf.run, 1999, 0, 20), lookup(perf.dist, 1999, 0, 20)]).toEqual([420, 760]);
+    expect([lookup(perf.run, 1999, 10000, 30), lookup(perf.dist, 1999, 10000, 30)]).toEqual([1200, 2380]);
+    expect([lookup(perf.run, 1800, 5000, 40), lookup(perf.dist, 1600, 3000, 0)]).toEqual([590, 460]);
+    expect([lookup(perf.ldgRoll, 1999, 0, 20), lookup(perf.ldgDist, 1999, 4000, 30)]).toEqual([360, 920]);
+    expect([lookup(perf.roc.vy, 1999, 0, 0), lookup(perf.roc.vy, 1800, 6000, 40), lookup(perf.roc.vc, 1999, 10000, -20)]).toEqual([710, 660, 740]);
+  });
+  it('hits grid points exactly', () => perf.run.mass.forEach((m, i) => perf.run.pa.forEach((p, j) => perf.run.oat.forEach((t, k) => { const v = perf.run.v[i][j][k]; if (v !== null) expect(lookup(perf.run, m, p, t)).toBeCloseTo(v); }))));
+  it('interpolates linearly', () => expect(lookup(perf.run, 1999, 500, 25)).toBeCloseTo((420 + 450 + 450 + 480) / 4));
+  it('never extrapolates upward, clamps downward, refuses empty cells', () => {
+    expect(() => lookup(perf.run, 2000, 0, 15)).toThrow(OutOfRange); expect(() => lookup(perf.run, 1900, 0, 51)).toThrow(OutOfRange); expect(() => lookup(perf.run, 1999, 5500, 45)).toThrow(OutOfRange);
+    expect(lookup(perf.run, 1500, -500, -20)).toBe(230);
+  });
+  it('knows which cells were used', () => expect(cells(perf.run, 1700, 500, 20)).toEqual({ mass: [0, 1], pa: [0, 1], oat: [2, 2] }));
 });
 describe('takeoff and landing', () => {
-  it('tailwind, grass, slope lengthen', () => { expect(takeoff(perf, { ...x, head: -3 }).run / t0.run).toBeCloseTo(1.12); expect(takeoff(perf, { ...x, grass: 2, wet: true }).run / t0.run).toBeCloseTo(1.32); expect(takeoff(perf, { ...x, slope: 1 }).run / t0.run).toBeCloseTo(1.1); expect(takeoff(perf, { ...x, slope: -1 }).run).toBe(t0.run); });
-  it('wet and soft only count on grass', () => expect(takeoff(perf, { ...x, wet: true, soft: true }).run).toBe(t0.run));
-  it('downhill lengthens landing', () => expect(landing(perf, { ...x, slope: -1 }).dist).toBeGreaterThan(landing(perf, x).dist));
+  const s: Cond = { ...x, mass: 1999, elev: 0, oat: 20 }; // roll 420, over 50 ft 760
+  it('surface lengthens the roll, the distance grows by the same metres', () => { const q = takeoff(perf, { ...s, grass: 1 }); expect(q.run).toBeCloseTo(462); expect(q.dist).toBeCloseTo(802); });
+  it('wind acts on both, surface factors multiply', () => {
+    const w = takeoff(perf, { ...s, head: -5 }); expect([up(w.run), up(w.dist)]).toEqual([504, 912]);
+    const q = takeoff(perf, { ...s, head: -5, grass: 2, wet: true, soft: true, slope: 1 });
+    expect(q.run).toBeCloseTo(504 * 1.15 * 1.1 * 1.45 * 1.14); expect(q.dist - q.run).toBeCloseTo(912 - 504);
+    expect(takeoff(perf, { ...s, head: 10 }).dist).toBeCloseTo(760 * 0.92);
+  });
+  it('wet and soft only count on grass for takeoff; downhill not at all', () => expect(takeoff(perf, { ...s, wet: true, soft: true, slope: -2 }).run).toBeCloseTo(420));
+  it('landing: wet pavement, tailwind, downhill', () => {
+    expect(landing(perf, { ...s, wet: true }).dist).toBeCloseTo(690 * 1.15);
+    expect(landing(perf, { ...s, head: -3 }).dist).toBeCloseTo(690 * 1.1);
+    const q = landing(perf, { ...s, slope: -1 }); expect(q.roll).toBeCloseTo(360 * 1.2); expect(q.dist).toBeCloseTo(690 + 72);
+  });
+  it('speeds by mass band', () => { expect([1500, 1600, 1601, 1800, 1801].map(m => speed(perf.speeds.vr, m))).toEqual([59, 59, 64, 64, 68]); expect(speed(perf.speeds.vref, 1999)).toBe(77); });
 });
 describe('climb', () => {
+  it('gradient is rate of climb over ground speed times 0.98, TAS from calibrated airspeed', () => {
+    const c = climbAt(perf, { ...x, elev: 0, oat: 15, head: 10 }, 'vc', false, 0);
+    expect(cas(perf.cas.vc, 94)).toBeCloseTo(92); expect(c.tas).toBeCloseTo(92, 0); expect(c.gs).toBeCloseTo(c.tas - 10); expect(c.grad).toBeCloseTo(c.roc / c.gs * 0.98);
+  });
   it('wind model doubles and veers to the right at 2000 ft', () => { const w = windAloft(10, 0, 3000, true); expect(Math.hypot(w.head, w.cross)).toBeCloseTo(20); expect(w.head).toBeCloseTo(17.32, 1); expect(w.cross).toBeCloseTo(10); expect(windAloft(10, 0, 3000, false).head).toBe(10); });
   it('total gradient equals hand calculation with straight path', () => {
     const r = climbTable(perf, x, o, [2300])[0], g = climbAt(perf, x, 'vy', false, 525).grad / 100; const past = 950 * 0.3048 / g - (1500 - t0.dist); expect(r.grad).toBeCloseTo(984 * 0.3048 / past * 100, 0); });

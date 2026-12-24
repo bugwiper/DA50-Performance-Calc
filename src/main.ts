@@ -1,5 +1,6 @@
 import { perf, type Speed } from './perfdata';
-import { GAL_KG, climbTable, densityAlt, heading, heightAtDer, landing, num, parseWind, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
+import { openClimbPoh, openDistancePoh } from './poh';
+import { GAL_KG, up, tksKg, climbTable, densityAlt, heading, heightAtDer, landing, num, parseWind, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
 import { fetchMetar, metarTime, parseMetar } from './metar';
 import { byId, km, loadAirports, nearest, search, type Airport, type Runway } from './airports';
 
@@ -13,7 +14,7 @@ const newLeg = () => ({ ap: '', rw: '', dir: '', len: '', elev: '', slope: '0', 
   over: false, tail: false, head: '0', left: true, cross: '0', ix: false, ixname: '', ixtora: '' });
 type Leg = ReturnType<typeof newLeg>;
 const SEATS = [['Pilot', 80], ['Front right', 80], ['Rear left', 80], ['Rear centre', 80], ['Rear right', 80], ['Baggage', 20]] as const;
-const start = { tab: 'aircraft', fuel: '30', burn: '0', empty: '1450', emptySet: false, seats: ['80', '', '', '', '', ''], std: SEATS.map(s => String(s[1])), presets: [] as Preset[],
+const start = { tab: 'aircraft', fuel: '30', burn: '0', empty: '1450', emptySet: false, tks: '0', seats: ['80', '', '', '', '', ''], std: SEATS.map(s => String(s[1])), presets: [] as Preset[],
   t: newLeg(), l: newLeg(), key: '', gps: false, saved: 0, ft: '1.25', fl: '1.43', len: {} as Record<string, string>, ixs: {} as Record<string, Ix[]>,
   model: true, total: true, atDer: false, compare: true, ftnm: false, speed: 'vy' as Speed };
 let S = structuredClone(start);
@@ -39,7 +40,7 @@ const lenKey = (p: P) => rwKey(S[p]) && `${p}:${rwKey(S[p])}`;
 const airport = (g: Leg) => byId(g.ap);
 const runway = (g: Leg) => airport(g)?.ends.find(e => e.id === g.rw);
 
-const mass = () => { const load = S.seats.reduce((a, s) => a + z(s), 0), fuel = z(S.fuel) * GAL_KG; return { load, fuel, tom: num(S.empty) + fuel + load }; };
+const mass = () => { const load = S.seats.reduce((a, s) => a + z(s), 0), fuel = z(S.fuel) * GAL_KG, tks = tksKg(z(S.tks)); return { load, fuel, tks, tom: num(S.empty) + fuel + load + tks }; };
 /** head > 0 headwind, cross > 0 from the right. Gusts count for tail and crosswind, never as extra headwind. */
 function comps(g: Leg, dir = heading(g.dir)) {
   const w = parseWind(g.wind); if (!w) return { head: NaN, cross: NaN };
@@ -59,11 +60,13 @@ function setRunway(p: P, r?: Runway) {
   const g = S[p]; Object.assign(g, { rw: r?.id ?? '', over: false, ix: false, ixname: '', ixtora: '' }); if (!r) return Object.assign(g, { dir: '', len: '', slope: '0' });
   Object.assign(g, { dir: deg(r.mag), len: S.len[lenKey(p)] ?? String(r.len), slope: String(Math.round(r.slope * 10) / 10 || 0), grass: r.surf === 'G' ? 1 : 0, wet: false, soft: false });
 }
+const pohDist: Record<P, (() => void) | null> = { t: null, l: null };
+let pohClimb: ((alt?: number) => void) | null = null;
 const merr: Record<P, string> = { t: '', l: '' };
 async function loadMetar(p: P) {
   const g = S[p], a = airport(g); if (!a) return; merr[p] = '';
   if (!S.key) {
-    if (perf.demo) { const d = new Date(Date.now() - 12e5), n = (x: number) => String(x).padStart(2, '0');
+    if (!perf.verified) { const d = new Date(Date.now() - 12e5), n = (x: number) => String(x).padStart(2, '0');
       g.metar = `METAR ${a.id} ${n(d.getUTCDate())}${n(d.getUTCHours())}${n(d.getUTCMinutes())}Z 24008KT 9999 FEW030 06/02 Q1009`; g.metarFor = a.id; g.example = true; }
     else merr[p] = 'Add your CheckWX key in Settings, or paste a METAR.';
     return draw();
@@ -114,7 +117,7 @@ function drawLeg(p: P, from?: string) {
     rm.append(own ? `Your value for runway ${r.id}, remembered. Database: ${r.len} m physical length.` : `Runway ${r.id}: physical length from the database, not ${to ? 'TORA' : 'LDA'}. Correct it with the AIP value and the app remembers it.`);
     if (own) rm.append(btn('Reset', false, () => { delete S.len[ky]; g.len = String(r.len); })); if (r.displaced && !to) rm.append(' Threshold is displaced.'); if (r.approx) rm.append(' Direction is approximate.'); }
   $(id('grass')).replaceChildren(...['Paved', 'Grass ≤\u00a05\u00a0cm', '5–10 cm', '10–25 cm'].map((t, i) => btn(t, g.grass === i, () => { g.grass = i; })));
-  $(id('gopt')).hidden = !g.grass; inp(id('wet')).checked = g.wet; inp(id('soft')).checked = g.soft;
+  $(id('gopt')).hidden = to && !g.grass; if (!to) { $('l-wetlab').textContent = g.grass ? 'Grass wet' : 'Runway wet'; $('l-softbox').hidden = !g.grass; } inp(id('wet')).checked = g.wet; inp(id('soft')).checked = g.soft;
   // METAR box
   const pm = parseMetar(g.metar), mm = $(id('mmsg')); const age = (t: number) => { const x = Math.round((Date.now() - t) / 6e4); return x > 1440 ? 'over a day old' : `${Math.max(0, x)} min old`; };
   $(id('mlab')).textContent = g.example ? 'METAR, example text and not real weather' : 'METAR'; $(id('mlab')).className = g.example ? 'warn' : '';
@@ -128,7 +131,8 @@ function drawLeg(p: P, from?: string) {
   $(id('live')).classList.toggle('over', g.over); $(id('hl')).textContent = tail ? 'Tailwind' : 'Headwind'; $(id('head')).parentElement!.classList.toggle('tail', tail);
   if (from !== id('head')) inp(id('head')).value = g.over ? g.head : Number.isFinite(w.head) ? String(c.head) : ''; if (from !== id('cross')) inp(id('cross')).value = g.over ? g.cross : Number.isFinite(w.cross) ? String(c.cross) : '';
   $(id('hflip')).textContent = tail ? 'Tail' : 'Head'; $(id('xflip')).textContent = (g.over ? g.left : c.left) ? 'Left' : 'Right';
-  $(id('cmsg')).textContent = g.over ? 'Entered by hand. The wind field is not used.' : 'Calculated. Type here to enter components directly.'; $(id('cmsg')).className = 'hint' + (g.over ? ' warn' : ''); $(id('back')).hidden = !g.over;
+  $(id('cmsg')).textContent = g.over ? 'Entered by hand. The wind field is not used.' : 'Calculated. Type here to enter components directly.'; $(id('cmsg')).className = 'hint' + (g.over ? ' warn' : '');
+  if (Math.abs(w.cross) > perf.demonstratedCross) { $(id('cmsg')).textContent += ` Crosswind above the demonstrated ${perf.demonstratedCross} kt.`; $(id('cmsg')).className = 'hint warn'; } $(id('back')).hidden = !g.over;
   put(id('mass'), Math.round(kg), 'kg'); put(id('da'), Math.round(densityAlt(pressureAlt(num(g.elev), num(g.qnh)), num(g.oat))), 'ft');
   if (to) { const v = $('t-vr'), f = (q: number) => Number.isFinite(q) ? Math.round(q) : '–'; v.textContent = `${f(speed(perf.speeds.vr, kg))} / ${f(speed(perf.speeds.v50, kg))}`; v.append(el('small', 'KIAS')); }
   // start point
@@ -145,17 +149,19 @@ function drawLeg(p: P, from?: string) {
   if (!(avail > 0)) n.push(isIx ? 'TORA from the intersection' : lim); else if (isIx && avail > full) n.push('an intersection TORA shorter than the full length');
   let clim: string = n.filter(q => !/TORA|LDA|factor/.test(q)).join(', ');
   try {
-    if (kg > (to ? perf.mtom : perf.mlm)) throw new Error(`Above max ${to ? 'takeoff' : 'landing'} mass`); if (-w.head > perf.maxTailwind) throw new Error(`Tailwind above ${perf.maxTailwind} kt`);
+    if (kg > (to ? perf.mtom : perf.mlm)) throw new Error(`Above max ${to ? 'takeoff' : 'landing'} mass`);
     if (n.length) throw new Error('Enter ' + n.join(', '));
-    const q = to ? takeoff(perf, x) : landing(perf, x), a1 = Math.ceil('run' in q ? q.run : q.roll), b1 = Math.ceil(q.dist), res = avail - (to ? a1 : b1);
+    const q = to ? takeoff(perf, x) : landing(perf, x), a1 = up(q.roll), b1 = up(q.dist), res = avail - (to ? a1 : b1);
+    pohDist[p] = () => openDistancePoh(to, x, q);
     out = { a: a1, b: b1, res };
     if (res < 0) { cls = 'bad'; text = to ? `Runway too short: lift-off ${-res} m past the DER.` : `Runway too short by ${-res} m.`; }
-    else if (b1 * fac <= avail) { cls = 'ok'; text = `Fits, including factor ${fac}: ${Math.ceil(b1 * fac)} m of ${avail} m.`; }
-    else { cls = 'warnc'; text = to && b1 > avail ? `50 ft is reached only ${b1 - avail} m past the DER.` : `Fits, but not with factor ${fac}: ${Math.ceil(b1 * fac)} m needed.`; }
+    else if (b1 * fac <= avail) { cls = 'ok'; text = `Fits, including factor ${fac}: ${up(b1 * fac)} m of ${avail} m.`; }
+    else { cls = 'warnc'; text = to && b1 > avail ? `50 ft is reached only ${b1 - avail} m past the DER.` : `Fits, but not with factor ${fac}: ${up(b1 * fac)} m needed.`; }
     const s = Number.isFinite(full) && isIx ? full - avail : 0, L = s + avail;
     strip(id('strip'), { L, s, roll: to ? [s, s + a1] : [b1 - a1, b1], dist: [s, s + b1], f: s + b1 * fac, num: name, cut: g.ixname || 'Start', res, endLabel: to ? 'DER' : 'End', desc: `${title.textContent}. ${to ? 'Run' : 'Roll'} ${a1} m, distance ${b1} m, reserve ${res} m.` });
     sum = `${Math.round(kg)} kg · Rwy ${name}${isIx ? '/' + (g.ixname || 'int') : ''} · ${to ? 'Run ' + a1 : 'Dist ' + b1} m · Reserve ${String(res).replace('-', '−')} m`;
   } catch (e) { text = (e as Error).message; cls = /^Enter/.test(text) ? '' : 'bad'; if (!clim && !/^Enter/.test(text)) clim = text; sum = `${Number.isFinite(kg) ? Math.round(kg) + ' kg · ' : ''}${text}`; }
+  if (!out) pohDist[p] = null; $<HTMLButtonElement>(id('poh')).disabled = !out;
   $(id('strip')).hidden = !out; put(id('o1'), out?.a ?? NaN, 'm'); put(id('o2'), out?.b ?? NaN, 'm'); put(id('o3'), out?.res ?? NaN, 'm'); $(id('o3')).className = cls;
   msg.className = 'msg ' + cls; msg.textContent = text; if (out) { const k = el('span', key(to ? 'Run' : 'Roll', 'Distance over 50 ft', String(fac)), 'hint'); k.style.display = 'block'; msg.append(k); }
   if (S.tab === (to ? 'takeoff' : 'landing')) { $('sum').textContent = sum; $('sum').className = cls; }
@@ -175,7 +181,10 @@ function drawClimb(x: Cond, problem: string, o: { tora: number; run: number; dis
   const table = (key: Speed, atDer: boolean) => problem ? [] : climbTable(perf, x, { ...opt, key, atDer }, ALTS);
   const pct = (v: number) => v > 50 ? '>50' : dn(v, 0.1).toFixed(1), ftnm = (v: number) => v > 50 ? '>3000' : String(dn(v * 60.76, 10)), has = (v?: number) => v !== undefined && Number.isFinite(v);
   const th = (t: string, sub = '', span = 1) => { const e = el('th', t) as HTMLTableCellElement; e.colSpan = span; if (sub) e.append(el('small', sub)); return e; };
-  const row = (alt: number, cells: string[], none: boolean) => { const tr = el('tr', '', none ? 'no' : ''); tr.append(el('td', alt ? alt.toLocaleString('en-US') + (S.compare ? '' : ' ft') : S.compare ? 'MSL' : 'Sea level'), ...cells.map(c => el('td', c))); return tr; };
+  const row = (alt: number, cells: string[], none: boolean) => { const tr = el('tr', '', none ? 'no' : ''); tr.append(el('td', alt ? alt.toLocaleString('en-US') + (S.compare ? '' : ' ft') : S.compare ? 'MSL' : 'Sea level'), ...cells.map(c => el('td', c))); if (!none) tr.onclick = () => pohClimb?.(alt); return tr; };
+  const elev = x.elev, alts = problem ? [] : ALTS.filter(a => a - elev > 50);
+  pohClimb = alts.length ? alt => openClimbPoh(x, S.compare ? ['vy', 'vc'] : [S.speed], S.model, S.total, alts, alt ?? alts.find(a => a - elev >= 1000) ?? alts[0]) : null;
+  $<HTMLButtonElement>('c-poh').disabled = !pohClimb;
   $('c-table').className = S.compare ? 'cmp' + (S.total ? ' six' : '') : '';
   if (S.compare) {
     const ks: [Speed, string][] = [['vy', 'Vy'], ['vc', 'Vclimb']], unit = S.ftnm ? 'ft/NM' : '%', f = S.ftnm ? ftnm : pct;
@@ -190,21 +199,23 @@ function drawClimb(x: Cond, problem: string, o: { tora: number; run: number; dis
     $('c-body').replaceChildren(...ALTS.map((alt, i) => { const r = rows[i], g = has(r?.grad); return row(alt, [has(r?.roc) ? String(dn(r.roc, 10)) : '–', g ? pct(r.grad) : r?.beforeDer ? 'before DER' : '–', g ? ftnm(r.grad) : '–'], !has(r?.roc)); }));
   }
   let h = NaN; try { if (o && !problem) h = heightAtDer(perf, x, { ...opt, ...o }); } catch { /* no climb */ } put('t-o4', Math.floor(h / 10) * 10, 'ft');
-  $('c-msg').textContent = problem ? 'Climb: ' + (n.length ? 'enter ' + problem : problem) + '.' : (S.model ? 'Wind doubles and veers 30° right up to 2000 ft above the airport, then stays constant. ' : 'Airport wind is used at all altitudes. ')
+  $('c-msg').textContent = problem ? 'Climb: ' + (n.length ? 'enter ' + problem : problem) + '.' : 'AFM climb tables at 90% power: Vy with flaps T/O, Vclimb is the cruise climb with flaps UP. Gradient = rate of climb / ground speed × 0.98. ' + (S.model ? 'Wind doubles and veers 30° right up to 2000 ft above the airport, then stays constant. ' : 'Airport wind is used at all altitudes. ')
     + (S.total ? `${S.compare ? 'Actual: runway left after the takeoff distance counts. DER: lift-off only at the DER, conservative. ' : ''}Up to 50 ft from the takeoff distance, then with the chosen speed. Gradient counts from 16 ft above the DER, straight ahead. Acceleration and retraction are not included.${o ? '' : ' Gradients need a takeoff result.'}` : 'Values apply to the moment of passing each altitude.');
 }
 function draw(from?: string) {
   for (const t of ['aircraft', 'takeoff', 'landing', 'settings']) $('tab-' + t).hidden = S.tab !== t;
   document.querySelectorAll<HTMLButtonElement>('nav button').forEach(b => { const on = b.dataset.tab === S.tab; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
-  for (const k of ['fuel', 'burn', 'empty', 'ft', 'fl'] as const) if (k !== from) inp(k).value = S[k]; $('demo').hidden = !perf.demo;
-  const m = mass(), rem = perf.mtom - m.tom, fuelBad = !(z(S.fuel) >= 0 && z(S.fuel) <= perf.maxFuelGal), ok = rem >= 0 && !fuelBad;
+  for (const k of ['fuel', 'burn', 'empty', 'ft', 'fl', 'tks'] as const) if (k !== from) inp(k).value = S[k]; $('demo').hidden = perf.verified;
+  $('tkskg').textContent = Number.isFinite(mass().tks) ? `${Math.round(mass().tks)} kg` : '–';
+  const m = mass(), rem = perf.mtom - m.tom, fuelBad = !(z(S.fuel) >= 0 && z(S.fuel) <= perf.maxFuelGal), tksBad = !(z(S.tks) >= 0 && z(S.tks) <= perf.maxTksGal), ok = rem >= 0 && !fuelBad && !tksBad;
   put('w-tom', Math.round(m.tom), 'kg'); put('w-rem', Math.floor(rem), 'kg'); put('w-fuel', Math.round(m.fuel), 'kg'); put('w-load', Math.round(m.load), 'kg');
-  const mt = !Number.isFinite(m.tom) ? 'Check the entries' : fuelBad ? `Fuel above ${perf.maxFuelGal} gal usable` : ok ? `Within ${perf.mtom} kg max takeoff mass` : `${Math.ceil(-rem)} kg over max takeoff mass`;
+  const mt = !Number.isFinite(m.tom) ? 'Check the entries' : fuelBad ? `Fuel above ${perf.maxFuelGal} gal usable` : tksBad ? `TKS fluid above the ${perf.maxTksGal} gal tank` : ok ? `Within ${perf.mtom} kg max takeoff mass` : `${Math.ceil(-rem)} kg over max takeoff mass`;
   $('w-msg').textContent = mt; $('w-msg').className = 'msg ' + (ok ? 'ok' : 'bad'); $('w-bar').style.width = Math.min(100, m.tom / perf.mtom * 100 || 0) + '%'; $('w-bar').className = ok ? '' : 'over';
   if (S.tab === 'aircraft') { $('sum').textContent = Number.isFinite(m.tom) ? `${Math.round(m.tom)} kg · ${mt}` : mt; $('sum').className = ok ? 'ok' : 'bad'; } else if (S.tab === 'settings') $('sum').textContent = '';
   $('fuelkg').textContent = Number.isFinite(m.fuel) ? `${Math.round(m.fuel)} kg` : '–'; $('emptyhint').hidden = S.emptySet;
   $('fuelchips').replaceChildren(...[10, 20, 30, 40, perf.maxFuelGal].map(q => btn(q === perf.maxFuelGal ? `Full ${q}` : String(q), num(S.fuel) === q, () => { S.fuel = String(q); })));
   const same = (p: Preset) => p.seats.join() === S.seats.join() && (!p.fuel || p.fuel === S.fuel);
+  $('tkschips').replaceChildren(...[0, perf.minIceTksGal, perf.maxTksGal].map(q => btn(q === perf.maxTksGal ? `Full ${q}` : q ? `Min icing ${q}` : '0', z(S.tks) === q, () => { S.tks = String(q); })));
   $('presets').replaceChildren(...[...PRE, ...S.presets].map(p => btn(p.name, same(p), () => { S.seats = [...p.seats]; if (p.fuel) S.fuel = p.fuel; })), S.presets.some(same) ? btn('Delete preset', false, () => { S.presets = S.presets.filter(p => !same(p)); }) : btn('Save current…', false, () => { $('saverow').hidden = false; inp('presetname').focus(); }));
   S.seats.forEach((v, i) => { const e = inp('seat' + i); if (e.id !== from) e.value = v; const b = $('sb' + i), on = z(v) > 0; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', String(on)); });
   legs.forEach(p => drawLeg(p, from)); save();
@@ -214,7 +225,7 @@ function draw(from?: string) {
 $('seats').append(...SEATS.map(([n], i) => { const d = el('div', '', 'seat'), b = el('button', n) as HTMLButtonElement, e = el('input') as HTMLInputElement;
   b.id = 'sb' + i; b.type = 'button'; b.onclick = () => { S.seats[i] = z(S.seats[i]) > 0 ? '' : S.std[i]; draw(); };
   e.id = 'seat' + i; e.inputMode = 'decimal'; e.placeholder = '0'; e.setAttribute('aria-label', n + ' in kg'); e.oninput = () => { S.seats[i] = e.value; if (num(e.value) > 0) S.std[i] = e.value; draw(e.id); }; d.append(b, e, el('em', 'kg')); return d; }));
-for (const k of ['fuel', 'burn', 'empty', 'ft', 'fl'] as const) inp(k).oninput = () => { S[k] = inp(k).value; if (k === 'empty') S.emptySet = true; draw(k); };
+for (const k of ['fuel', 'burn', 'empty', 'ft', 'fl', 'tks'] as const) inp(k).oninput = () => { S[k] = inp(k).value; if (k === 'empty') S.emptySet = true; draw(k); };
 for (const p of legs) {
   const id = (s: string) => `${p}-${s}`, G = () => S[p];
   for (const k of LF) { const e = inp(id(k)); if (!e) continue; e.oninput = () => { const g = G();
@@ -249,6 +260,8 @@ function locate(p: P, pick?: (l: { a: Airport; note: string }[]) => void) {
     if (n[0]?.d < 4) { setAirport(p, n[0].a); $(p + '-apmsg').textContent ||= 'Found by location.'; draw(); } else if (pick) { msg.textContent = 'Not at an airport. Nearest ones:'; pick(n.map(({ a, d }) => ({ a, note: Math.round(d / 1.852) + ' NM' }))); }
   }, () => { if (pick) msg.textContent = 'Location not available. Search for the airport instead.'; }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
 }
+for (const p of legs) $(p + '-poh').onclick = () => pohDist[p]?.();
+$('c-poh').onclick = () => pohClimb?.();
 $('t-full').onclick = () => { S.t.ix = false; draw(); }; $('t-ix').onclick = () => { S.t.ix = true; draw(); };
 $('t-ixsave').onclick = () => { const g = S.t, k = rwKey(g); S.ixs[k] = [...(S.ixs[k] ?? []).filter(x => x.name !== g.ixname), { name: g.ixname, tora: g.ixtora }]; draw(); };
 document.addEventListener('focusin', e => { const t = e.target as HTMLInputElement; if (t.matches('.f input:not([type=text]),.step input,.seat input')) setTimeout(() => t.select(), 0); });

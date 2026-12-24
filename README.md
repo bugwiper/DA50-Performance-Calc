@@ -1,6 +1,6 @@
 # DA50 Performance
 
-Offline takeoff, climb and landing performance web app for the Diamond DA50. **Design draft: all performance figures in `src/perfdata.ts` are invented demo values. Not for flight.** The AFM always takes precedence.
+Offline takeoff, climb and landing performance web app for the Diamond DA50. **Draft: the AFM values are transcribed but not yet verified, and icing conditions (S003) and the air conditioning supplement are not covered. Not for flight.** The AFM always takes precedence.
 
 - Run: `npm install`, `npm run dev`. Test: `npm test`. Build: `npm run build`.
 - Deploy: push to `main`, then in the repository choose Settings > Pages > Source: GitHub Actions.
@@ -14,4 +14,5 @@ Offline takeoff, climb and landing performance web app for the Diamond DA50. **D
 - Colours: green = distance over 50 ft × safety factor fits. Amber = fits only without the factor, or 50 ft is reached past the DER. Red = lift-off past the DER.
 - Total gradient: from 16 ft above the DER to the altitude, straight ahead. "Actual takeoff" counts the runway left after the takeoff distance, "Lift-off at DER" does not.
 - Wind model: doubles and veers 30° right from the surface to 2000 ft AGL, constant above.
-- Climb tables: Vy and Vclimb only, there is no AFM climb table for V50.
+- Climb tables: take-off climb (Vy 79 KIAS, flaps T/O) and cruise climb (94 KIAS, flaps UP), both at 90% power. Gradient = rate of climb / ground speed × 0.98.
+- AFM data and page images: `python3 scripts/build-afm.py <AFM.pdf>` (issue 018; check the page numbers for a new issue).

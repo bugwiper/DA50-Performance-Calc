@@ -1,5 +1,10 @@
-import type { Corr, Grid, Line, PerfData, Speed } from './perfdata';
-export const GAL_KG = 3.785411784 * 0.804; // Jet A-1 at 0.804 kg/l
+import type { Calibration, Corr, Grid, Line, PerfData, Speed } from './perfdata';
+export const L_PER_GAL = 3.785411784;
+export const GAL_KG = L_PER_GAL * 0.84; // fuel density used by the AFM loading table (06-11)
+/** De-icing fluid at 1.1 kg/l (Supplement S003, 6.4). */
+export const tksKg = (gal: number) => gal >= 0 ? gal * L_PER_GAL * 1.1 : NaN;
+/** Distances round up (ignoring floating point noise). */
+export const up = (v: number) => Math.ceil(v - 1e-6);
 const rad = Math.PI / 180;
 
 export const pressureAlt = (elev: number, qnh: number) => elev + 145366.45 * (1 - (qnh / 1013.25) ** 0.190284);
@@ -41,26 +46,39 @@ export function lookup(g: Grid, m: number, p: number, t: number): number {
   const [i, a] = bracket(g.mass, m, 'Mass'), [j, b] = bracket(g.pa, p, 'Pressure altitude'), [k, c] = bracket(g.oat, t, 'Temperature');
   let s = 0;
   for (const [di, wi] of [[0, 1 - a], [1, a]]) for (const [dj, wj] of [[0, 1 - b], [1, b]]) for (const [dk, wk] of [[0, 1 - c], [1, c]])
-    if (wi * wj * wk > 0) s += wi * wj * wk * g.v[i + di][j + dj][k + dk];
+    if (wi * wj * wk > 0) { const v = g.v[i + di][j + dj][k + dk]; if (v === null) throw new OutOfRange('No AFM data for this altitude and temperature'); s += wi * wj * wk * v; }
   return s;
 }
+/** Table indices that take part in the interpolation, [lower, upper] per axis. The upper one is the conservative one. */
+export function cells(g: Grid, m: number, p: number, t: number) {
+  const used = ([i, f]: [number, number]): [number, number] => [f < 1 ? i : i + 1, f > 0 ? i + 1 : i];
+  return { mass: used(bracket(g.mass, m, 'Mass')), pa: used(bracket(g.pa, p, 'Pressure altitude')), oat: used(bracket(g.oat, t, 'Temperature')) };
+}
 export function speed(l: Line, m: number) {
-  const { mass: x, kt: y } = l, n = x.length - 1; if (!Number.isFinite(m)) return NaN; if (m <= x[0]) return y[0]; if (m >= x[n]) return y[n];
-  let i = 0; while (m > x[i + 1]) i++; return y[i] + (y[i + 1] - y[i]) * (m - x[i]) / (x[i + 1] - x[i]);
+  if (!Number.isFinite(m)) return NaN; const i = l.mass.findIndex(x => m <= x); return l.kt[i < 0 ? l.kt.length - 1 : i];
+}
+export function cas(c: Calibration, ias: number) {
+  const [i, a] = bracket(c.ias, ias, 'Airspeed'); return c.cas[i] + (a ? a * (c.cas[i + 1] - c.cas[i]) : 0);
 }
 /** grass: 0 paved, 1 up to 5 cm, 2 5-10 cm, 3 10-25 cm. slope > 0 = uphill. */
 export interface Cond { mass: number; elev: number; qnh: number; oat: number; head: number; cross: number; slope: number; grass: number; wet: boolean; soft: boolean }
-const factor = (c: Corr, x: Cond, slope: number) =>
-  (x.head >= 0 ? Math.max(0.5, 1 - c.headPerKt * x.head) : 1 - c.tailPerKt * x.head) *
+const windFactor = (c: Corr, head: number) => head >= 0 ? Math.max(0.5, 1 - c.headPerKt * head) : 1 - c.tailPerKt * head;
+/** Everything the AFM applies to the ground roll: grass, soft ground, adverse slope. */
+const rollFactor = (c: Corr, x: Cond, slope: number) =>
   (x.grass ? c.grass[x.grass - 1] * (x.wet ? c.grassWet : 1) * (x.soft ? c.soft : 1) : 1) * (1 + c.slopePerPct * Math.max(0, slope || 0));
-
+/** The distance over 50 ft grows by the same metres as the ground roll: air distance stays as without surface effects. */
+function distances(c: Corr, x: Cond, tableRoll: number, tableDist: number, slope: number) {
+  const wind = windFactor(c, x.head), paved = !x.grass && x.wet ? c.pavedWet : 1, surface = rollFactor(c, x, slope);
+  const base = tableRoll * wind * paved, roll = base * surface;
+  return { roll, dist: roll + (tableDist * wind * paved - base), table: { roll: tableRoll, dist: tableDist }, wind, paved, surface };
+}
 export function takeoff(d: PerfData, x: Cond) {
-  const pa = pressureAlt(x.elev, x.qnh), k = factor(d.to, x, x.slope);
-  return { run: lookup(d.run, x.mass, pa, x.oat) * k, dist: lookup(d.dist, x.mass, pa, x.oat) * k };
+  const pa = pressureAlt(x.elev, x.qnh), q = distances(d.to, x, lookup(d.run, x.mass, pa, x.oat), lookup(d.dist, x.mass, pa, x.oat), x.slope);
+  return { ...q, run: q.roll };
 }
 export function landing(d: PerfData, x: Cond) {
-  const pa = pressureAlt(x.elev, x.qnh), k = factor(d.ldg, x, -x.slope);
-  return { roll: lookup(d.ldgRoll, x.mass, pa, x.oat) * k, dist: lookup(d.ldgDist, x.mass, pa, x.oat) * k };
+  const pa = pressureAlt(x.elev, x.qnh);
+  return distances(d.ldg, x, lookup(d.ldgRoll, x.mass, pa, x.oat), lookup(d.ldgDist, x.mass, pa, x.oat), -x.slope);
 }
 
 /** Rule of thumb: from the surface to 2000 ft AGL the wind doubles and veers 30° to the right, constant above. */
@@ -72,10 +90,10 @@ export function windAloft(head: number, cross: number, agl: number, model: boole
 /** Climb straight ahead on the runway track. h = height above the airfield in ft. */
 export function climbAt(d: PerfData, x: Cond, key: Speed, model: boolean, h: number) {
   const pa = pressureAlt(x.elev, x.qnh) + h, t = x.oat - 1.98 * h / 1000, roc = lookup(d.roc[key], x.mass, pa, t);
-  const sigma = (1 - 6.8756e-6 * pa) ** 5.2559 * 288.15 / (t + 273.15), tas = speed(d.speeds[key], x.mass) / Math.sqrt(sigma), w = windAloft(x.head, x.cross, h, model);
+  const sigma = (1 - 6.8756e-6 * pa) ** 5.2559 * 288.15 / (t + 273.15), tas = cas(d.cas[key], speed(d.speeds[key], x.mass)) / Math.sqrt(sigma), w = windAloft(x.head, x.cross, h, model);
   const gs = Math.sqrt(Math.max(0, tas ** 2 - w.cross ** 2)) - w.head;
   if (roc <= 0 || gs <= 0) throw new OutOfRange('No climb');
-  return { roc, gs, grad: roc / (gs * 101.2686) * 100 };
+  return { roc, tas, gs, wind: w, pa, oat: t, grad: roc / gs * 0.98 }; // AFM formula, with ground speed instead of TAS
 }
 const NM = 1852, OIS = 16; // SID gradients start 16 ft above the DER
 export interface ClimbOpt { key: Speed; model: boolean; total: boolean; atDer: boolean; tora: number; run: number; dist: number }
