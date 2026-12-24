@@ -1,7 +1,8 @@
 import { perf, type Speed } from './perfdata';
 import { initUpdates } from './update';
-import { openClimbPoh, openDistancePoh, openPohPages } from './poh';
-import { GAL_KG, up, tksKg, climbTable, densityAlt, heading, heightAtDer, landing, num, parseWind, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
+import { drawGraph } from './graph';
+import { openClimbPoh, openCruisePoh, openDistancePoh, openPohPages } from './poh';
+import { GAL_KG, up, tksKg, climbProfile, climbTable, toCruise, OutOfRange, densityAlt, heading, heightAtDer, landing, num, parseWind, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
 import { fetchCheckwx, fetchMetar, sourceOf, wxFromMetar, metarTime, parseMetar } from './metar';
 import { byId, km, loadAirports, nearest, search, type Airport, type Runway } from './airports';
 
@@ -17,7 +18,7 @@ type Leg = ReturnType<typeof newLeg>;
 const SEATS = [['Pilot', 80], ['Front right', 80], ['Rear left', 80], ['Rear centre', 80], ['Rear right', 80], ['Baggage', 20]] as const;
 const start = { tab: 'aircraft', fuel: '30', burn: '0', empty: '1529', emptySet: false, tks: '0', seats: ['80', '', '', '', '', ''], std: SEATS.map(s => String(s[1])), presets: [] as Preset[],
   t: newLeg(), l: newLeg(), key: '', gps: false, saved: 0, ft: '1.25', fl: '1.33', fl133: false, len: {} as Record<string, string>, ixs: {} as Record<string, Ix[]>,
-  model: true, total: true, atDer: false, climbSpeed: 'vc' as Speed };
+  model: true, total: true, atDer: false, climbSpeed: 'vc' as Speed, cruise: '' };
 let S = structuredClone(start);
 try {
   const v2 = JSON.parse(localStorage.getItem('da50v2') || 'null'), v1 = JSON.parse(localStorage.getItem('da50') || 'null');
@@ -212,14 +213,36 @@ function drawClimb(x: Cond, problem: string, o: { tora: number; run: number; dis
   pohClimb = alts.length ? alt => openClimbPoh(x, [S.climbSpeed], S.model, S.total, alts, alt ?? alts.find(a => a - elev >= 1000) ?? alts[0]) : null;
   const rows = table(S.climbSpeed, S.atDer), hr = el('tr'); hr.append(th(h0), th('RoC', 'fpm'), th('Gradient', '%'), th('Gradient', 'ft/NM')); $('c-head').replaceChildren(hr);
   $('c-body').replaceChildren(...ALTS.map((alt, i) => { const r = rows[i], g = has(r?.grad); return row(alt, [has(r?.roc) ? String(dn(r.roc, 10)) : '–', g ? pct(r.grad) : r?.beforeDer ? 'before DER' : '–', g ? ftnm(r.grad) : '–'], !has(r?.roc)); }));
+  const level = drawCruise(x, problem), top = Math.max(ALTS[ALTS.length - 1], level?.alt ?? 0);
+  drawGraph($('c-graph'), $('c-read'), problem ? [] : climbProfile(perf, x, { ...opt, atDer: S.total && S.atDer }, top), !!o, level);
   let h = NaN; try { if (o && !problem) h = heightAtDer(perf, x, { ...opt, ...o }); } catch { /* no climb */ } put('t-o4', Math.floor(h / 10) * 10, 'ft');
   $('c-msg').textContent = problem ? 'Climb: ' + (n.length ? 'enter ' + problem : problem) + '.' : 'AFM climb tables at 90% power: flaps T/O from the take-off climb table, flaps UP from the cruise climb table. Gradient = rate of climb / ground speed × 0.98. ' + (S.model ? 'Wind doubles and veers 30° right up to 2000 ft above the airport, then stays constant. ' : 'Airport wind is used at all altitudes. ')
     + (S.total ? `Actual: runway left after the takeoff distance counts. Lift-off at DER: conservative. Up to 50 ft from the takeoff distance, then with the chosen speed. Gradient counts from 16 ft above the DER, straight ahead. Acceleration and retraction are not included.${o ? '' : ' Gradients need a takeoff result.'}` : 'Values apply to the moment of passing each altitude.');
 }
+/** Returns the cruise altitude in ft MSL for the graph. */
+function drawCruise(x: Cond, problem: string) {
+  $('cr-chips').replaceChildren(...[60, 80, 100, 120, 140, 160].map(fl => btn(`FL${String(fl).padStart(3, '0')}`, num(S.cruise) === fl, () => { S.cruise = String(fl); })));
+  const fl = num(S.cruise), poh = $<HTMLButtonElement>('cr-poh');
+  let q: ReturnType<typeof toCruise> | null = null, msg = '';
+  if (problem) msg = 'Enter ' + problem + '.';
+  else if (!(fl > 0)) msg = 'Enter the cruise flight level.';
+  else try { q = toCruise(perf, x, fl, S.model); if (!Number.isFinite(q.dist)) { q = null; msg = 'Enter the wind.'; } } catch (e) { if (!(e instanceof OutOfRange)) throw e; msg = e.message + '.'; }
+  const fuel = q ? up(q.fuel * 10) / 10 : NaN;
+  put('cr-time', q ? up(q.time) : NaN, 'min'); put('cr-fuel', fuel, 'gal'); put('cr-dist', q ? up(q.dist) : NaN, 'NM');
+  $('cr-msg').className = 'msg'; $('cr-msg').textContent = msg;
+  poh.onclick = () => q ? openCruisePoh(x, q) : openPohPages('tfd');
+  $('cr-temp').textContent = ''; $('cr-note').textContent = '';
+  if (!q) return undefined;
+  const alt = q.top - (q.dep - x.elev), none: ClimbOpt = { key: 'vc', model: S.model, total: true, atDer: false, tora: NaN, run: NaN, dist: NaN };
+  const path = climbProfile(perf, x, none, alt), end = path[path.length - 1], dev = Math.round(q.isaDev);
+  $('cr-temp').textContent = `With today's temperature (ISA${dev < 0 ? '−' : '+'}${Math.abs(dev)}), from the climb tables: ` + (Math.abs(end.alt - alt) < 1 ? `${up(end.min)} min, ${up(end.m / 1852)} NM above 50 ft.` : 'no AFM data up to this level.');
+  $('cr-note').textContent = `${Math.ceil(q.fuel * GAL_KG)} kg fuel. AFM cruise climb, flaps UP, 94 KIAS, 90% power, ISA, from the airfield to FL${S.cruise}. Distance in still air ${up(q.air)} NM, corrected by the app for ${Math.round(Math.abs(q.head))} kt mean ${q.head < 0 ? 'tailwind' : 'headwind'} on runway heading. Taxi and takeoff fuel not included.`;
+  return { alt, label: `FL${S.cruise}` };
+}
 function draw(from?: string) {
   for (const t of ['aircraft', 'takeoff', 'landing', 'settings']) $('tab-' + t).hidden = S.tab !== t;
   document.querySelectorAll<HTMLButtonElement>('nav button').forEach(b => { const on = b.dataset.tab === S.tab; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
-  for (const k of ['fuel', 'burn', 'empty', 'ft', 'fl', 'tks'] as const) if (k !== from) inp(k).value = S[k]; $('demo').hidden = perf.verified;
+  for (const k of ['fuel', 'burn', 'empty', 'ft', 'fl', 'tks', 'cruise'] as const) if (k !== from) inp(k).value = S[k]; $('demo').hidden = perf.verified;
   $('tkskg').textContent = Number.isFinite(mass().tks) ? `${Math.round(mass().tks)} kg` : '–';
   const m = mass(), rem = perf.mtom - m.tom, fuelBad = !(z(S.fuel) >= 0 && z(S.fuel) <= perf.maxFuelGal), tksBad = !(z(S.tks) >= 0 && z(S.tks) <= perf.maxTksGal), ok = rem >= 0 && !fuelBad && !tksBad;
   put('w-tom', Math.round(m.tom), 'kg'); put('w-rem', Math.floor(rem), 'kg'); put('w-fuel', Math.round(m.fuel), 'kg'); put('w-load', Math.round(m.load), 'kg');
@@ -239,7 +262,7 @@ function draw(from?: string) {
 $('seats').append(...SEATS.map(([n], i) => { const d = el('div', '', 'seat'), b = el('button', n) as HTMLButtonElement, e = el('input') as HTMLInputElement;
   b.id = 'sb' + i; b.type = 'button'; b.onclick = () => { S.seats[i] = z(S.seats[i]) > 0 ? '' : S.std[i]; draw(); };
   e.id = 'seat' + i; e.inputMode = 'decimal'; e.placeholder = '0'; e.setAttribute('aria-label', n + ' in kg'); e.oninput = () => { S.seats[i] = e.value; if (num(e.value) > 0) S.std[i] = e.value; draw(e.id); }; d.append(b, e, el('em', 'kg')); return d; }));
-for (const k of ['fuel', 'burn', 'empty', 'ft', 'fl', 'tks'] as const) inp(k).oninput = () => { S[k] = inp(k).value; if (k === 'empty') S.emptySet = true; draw(k); };
+for (const k of ['fuel', 'burn', 'empty', 'ft', 'fl', 'tks', 'cruise'] as const) inp(k).oninput = () => { S[k] = inp(k).value; if (k === 'empty') S.emptySet = true; draw(k); };
 for (const p of legs) {
   const id = (s: string) => `${p}-${s}`, G = () => S[p];
   for (const k of LF) { const e = inp(id(k)); if (!e) continue; e.oninput = () => { const g = G();

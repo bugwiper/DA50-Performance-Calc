@@ -1,6 +1,10 @@
 // Shown once after an update: everything newer than the version installed before.
 // Every release needs an entry here (checked by the tests), newest first.
 export const changelog: { version: string; changes: string[] }[] = [
+  { version: '0.4.0', changes: [
+    'New “Climb to cruise” card: time, fuel and ground distance to your flight level, from the AFM tables, with the marked AFM pages.',
+    'New graph under the climb table: altitude over ground distance. Tap it to read any point.',
+  ] },
   { version: '0.3.0', changes: [
     'This “What’s new” window appears after an update.',
     'The AFM pages can be opened without a result, then without highlighting.',

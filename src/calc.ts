@@ -49,6 +49,10 @@ export function lookup(g: Grid, m: number, p: number, t: number): number {
     if (wi * wj * wk > 0) { const v = g.v[i + di][j + dj][k + dk]; if (v === null) throw new OutOfRange('No AFM data for this altitude and temperature'); s += wi * wj * wk * v; }
   return s;
 }
+/** Indices used for one axis, [lower, upper]. */
+export function around(axis: number[], x: number, name: string): [number, number] {
+  const [i, a] = bracket(axis, x, name); return [a < 1 ? i : i + 1, a > 0 ? i + 1 : i];
+}
 /** Table indices that take part in the interpolation, [lower, upper] per axis. The upper one is the conservative one. */
 export function cells(g: Grid, m: number, p: number, t: number) {
   const used = ([i, f]: [number, number]): [number, number] => [f < 1 ? i : i + 1, f > 0 ? i + 1 : i];
@@ -117,6 +121,34 @@ export function climbTable(d: PerfData, x: Cond, o: ClimbOpt, alts: number[]): R
       return past <= 0 ? { alt, roc, grad: NaN, beforeDer: true } : { alt, roc, grad: (h - OIS) * 0.3048 / past * 100 };
     } catch (e) { if (e instanceof OutOfRange) return none; throw e; }
   });
+}
+export interface Point { alt: number; m: number; min: number }
+/** Flight path for the graph: ground distance from brake release and minutes after 50 ft, per 50 ft up to `top` (ft MSL).
+ *  Without a takeoff result it starts at the 50 ft point. Ends where the AFM data ends. */
+export function climbProfile(d: PerfData, x: Cond, o: ClimbOpt, top: number): Point[] {
+  const ground = Number.isFinite(o.run) && Number.isFinite(o.dist), lift = o.atDer ? o.tora : o.run;
+  let m = ground ? lift + o.dist - o.run : 0, min = 0;
+  const pts: Point[] = ground ? [{ alt: x.elev, m: 0, min }, { alt: x.elev, m: lift, min }] : [];
+  pts.push({ alt: x.elev + 50, m, min });
+  try {
+    for (let a = 50; x.elev + a < top; a += 50) {
+      const s = Math.min(50, top - x.elev - a), c = climbAt(d, x, o.key, o.model, a + s / 2), t = s / c.roc;
+      min += t; m += c.gs * t / 60 * NM; pts.push({ alt: x.elev + a + s, m, min });
+    }
+  } catch (e) { if (!(e instanceof OutOfRange)) throw e; }
+  return pts;
+}
+/** AFM time, fuel and distance from the airfield to a flight level: value at cruise minus value at the airfield.
+ *  The table is ISA without wind; the ground distance here subtracts the mean headwind (app calculation) times the time. */
+export function toCruise(d: PerfData, x: Cond, fl: number, model: boolean) {
+  const dep = pressureAlt(x.elev, x.qnh), top = fl * 100, t = d.tfd;
+  if (!(top > dep)) throw new OutOfRange('The cruise level is not above the airfield');
+  const [i, a] = bracket(t.mass, x.mass, 'Mass');
+  const at = (v: number[][], pa: number) => { const [j, b] = bracket(t.pa, pa, 'Cruise pressure altitude');
+    const row = (m: number[]) => b ? m[j] + b * (m[j + 1] - m[j]) : m[j]; return a ? row(v[i]) + a * (row(v[i + 1]) - row(v[i])) : row(v[i]); };
+  const diff = (v: number[][]) => at(v, top) - at(v, dep), time = diff(t.time), fuel = diff(t.fuel), air = diff(t.dist);
+  let head = 0; for (let n = 0; n < 100; n++) head += windAloft(x.head, x.cross, (n + 0.5) * (top - dep) / 100, model).head / 100;
+  return { time, fuel, air, head, dist: Math.max(0, air - head * time / 60), dep, top, isaDev: x.oat - isa(dep) };
 }
 /** Height above the airfield when crossing the DER after the real takeoff distance; NaN if still rolling. */
 export function heightAtDer(d: PerfData, x: Cond, o: ClimbOpt) {

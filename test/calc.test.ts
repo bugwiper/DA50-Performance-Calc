@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAL_KG, cas, cells, speed, tksKg, up, climbAt, climbTable, heading, heightAtDer, landing, lookup, parseWind, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
+import { GAL_KG, cas, cells, speed, tksKg, up, climbAt, climbProfile, climbTable, toCruise, heading, heightAtDer, landing, lookup, parseWind, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
 import { parseMetar, metarTime, pickMetar, sourceOf, wxFromMetar } from '../src/metar';
 import { perf } from '../src/perfdata';
 import { changelog, changesSince, newer } from '../src/changelog';
@@ -94,5 +94,38 @@ describe('changelog', () => {
     expect(newer('0.10.0', '0.9.1')).toBe(true); expect(newer('0.3.0', '0.3.0')).toBe(false);
     expect(changesSince('0.2.0', '0.3.0').map(e => e.version)).toEqual(['0.3.0']);
     expect(changesSince('0.3.0', '0.3.0')).toEqual([]);
+  });
+});
+describe('climb profile', () => {
+  const full = { ...o, key: 'vc' as const }, p = climbProfile(perf, x, full, 10000);
+  it('starts on the runway, only climbs, ends at the top', () => {
+    expect(p[0]).toEqual({ alt: x.elev, m: 0, min: 0 }); expect(p[p.length - 1].alt).toBe(10000);
+    p.slice(1).forEach((q, i) => { expect(q.alt).toBeGreaterThanOrEqual(p[i].alt); expect(q.m).toBeGreaterThan(p[i].m); });
+  });
+  it('agrees with the gradient in the table', () => {
+    const [row] = climbTable(perf, x, full, [5000]), at = p.find(q => Math.abs(q.alt - 5000) < 1e-6)!;
+    expect(row.grad).toBeCloseTo((5000 - x.elev - 16) * 0.3048 / (at.m - full.tora) * 100, 6);
+  });
+  it('without a takeoff result starts at 50 ft', () => expect(climbProfile(perf, x, { ...full, run: NaN, dist: NaN }, 3000)[0]).toEqual({ alt: x.elev + 50, m: 0, min: 0 }));
+});
+describe('climb to cruise', () => {
+  const c = { ...x, elev: 0, mass: 1999 };
+  it('gives the table value from sea level', () => {
+    const q = toCruise(perf, c, 100, false);
+    expect([q.time, q.fuel, q.air, q.dist]).toEqual([14, 3.4, 21, 21]);
+  });
+  it('subtracts the airfield altitude and interpolates mass and altitude', () => {
+    const q = toCruise(perf, { ...c, elev: 2000, mass: 1899.5 }, 90, false);
+    expect(q.time).toBeCloseTo((11 + 14) / 4 + (9 + 12) / 4 - (3 + 3) / 2, 6);
+  });
+  it('wind changes only the ground distance', () => {
+    expect(toCruise(perf, { ...c, head: 30 }, 100, false).dist).toBeCloseTo(21 - 30 * 14 / 60, 6);
+    expect(toCruise(perf, { ...c, head: -30 }, 100, false).dist).toBeCloseTo(21 + 30 * 14 / 60, 6);
+  });
+  it('uses the lowest mass below the table and refuses above it', () => {
+    expect(toCruise(perf, { ...c, mass: 1500 }, 100, false).time).toBe(10);
+    expect(() => toCruise(perf, { ...c, mass: 2000 }, 100, false)).toThrow();
+    expect(() => toCruise(perf, c, 210, false)).toThrow();
+    expect(() => toCruise(perf, { ...c, elev: 5000 }, 30, false)).toThrow();
   });
 });

@@ -6,11 +6,14 @@ export interface Grid { mass: number[]; pa: number[]; oat: number[]; v: (number 
 export interface Line { mass: number[]; kt: number[] }
 export interface Calibration { ias: number[]; cas: number[] }
 export type Speed = 'vy' | 'vc';
+/** Time (min), fuel (US gal) and distance (NM) from sea level, ISA, per mass and pressure altitude. */
+export interface Tfd { mass: number[]; pa: number[]; time: number[][]; fuel: number[][]; dist: number[][] }
 export interface Corr { headPerKt: number; tailPerKt: number; grass: number[]; grassWet: number; soft: number; slopePerPct: number; pavedWet: number }
 export interface PerfData {
   verified: boolean; source: string; mtom: number; mlm: number; maxFuelGal: number; maxTksGal: number; minIceTksGal: number; demonstratedCross: number;
   run: Grid; dist: Grid; ldgRoll: Grid; ldgDist: Grid;       // m
   roc: Record<Speed, Grid>;                                 // ft/min
+  tfd: Tfd;                                                 // cruise climb, AFM 05-19 to 05-21
   speeds: { vr: Line; v50: Line; vref: Line } & Record<Speed, Line>;   // KIAS
   cas: Record<Speed, Calibration>;
   to: Corr; ldg: Corr;
@@ -25,6 +28,7 @@ export const perf: PerfData = {
   run: grid(afm.to, afm.to.roll), dist: grid(afm.to, afm.to.dist),
   ldgRoll: grid(afm.ldg, afm.ldg.roll), ldgDist: grid(afm.ldg, afm.ldg.dist),
   roc: { vy: grid(afm.vy, afm.vy.roc), vc: grid(afm.vc, afm.vc.roc) },
+  tfd: { mass: afm.mass, pa: afm.tfd.pa, time: afm.tfd.time, fuel: afm.tfd.fuel, dist: afm.tfd.dist },
   speeds: { vr: line(59, 64, 68), v50: line(69, 73, 79), vy: line(79, 79, 79), vc: line(94, 94, 94), vref: line(73, 75, 77) }, // AFM 04-5
   cas: { vy: afm.cas.to, vc: afm.cas.up },                 // AFM 05-5 (flaps T/O), 05-6 (flaps UP)
   to: { headPerKt: 0.04 / 5, tailPerKt: 0.2 / 5, grass: [1.1, 1.15, 1.25], grassWet: 1.1, soft: 1.45, slopePerPct: 0.14, pavedWet: 1 },  // AFM 05-11

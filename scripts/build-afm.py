@@ -11,6 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MASS = [1600, 1800, 1999]
 DIST_PAGES = {'to': [246, 244, 242], 'ldg': [273, 271, 269]}      # order as MASS
 CLIMB_PAGES = {'vy': [252, 251, 250], 'vc': [257, 256, 255]}
+TFD_PAGES = [261, 260, 259]                                       # time, fuel, distance to climb
 FACTOR_PAGES = {  # page: keys of the factor rows, top to bottom
     240: ['head', 'tail', 'g1', 'g2', 'g3', 'gmax', 'wet', 'soft', 'slope'],
     267: ['head', 'tail', 'pwet', 'g1', 'g2', 'g3', 'wet', 'slope'],
@@ -19,6 +20,7 @@ OTHER_PAGES = [249, 254]  # gradient formula, conditions
 LABEL = {246: 'Take-off 1600 kg', 244: 'Take-off 1800 kg', 242: 'Take-off 1999 kg', 240: 'Take-off corrections',
          273: 'Landing 1600 kg', 271: 'Landing 1800 kg', 269: 'Landing 1999 kg', 267: 'Landing corrections',
          252: 'Take-off climb 1600 kg', 251: 'Take-off climb 1800 kg', 250: 'Take-off climb 1999 kg', 249: 'Take-off climb, formula',
+         261: 'Climb to cruise 1600 kg', 260: 'Climb to cruise 1800 kg', 259: 'Climb to cruise 1999 kg',
          257: 'Cruise climb 1600 kg', 256: 'Cruise climb 1800 kg', 255: 'Cruise climb 1999 kg', 254: 'Cruise climb, formula'}
 
 
@@ -57,6 +59,25 @@ def table(page, columns, rows):
     pos = {'rows': [[pct(y0 - 3, h), pct(y1 + 3, h)] for y0, y1, _ in data],
            'cols': [[pct(c - half + 1, w), pct(c + half - 1, w)] for c in centers[:-1]]}
     return [[value(t) for _, _, t in r[2][:-1]] for r in data], pos
+
+
+def time_fuel_distance(page):
+    """Rows of the climb-to-cruise table (cruise climb, ISA): time (min), fuel (US gal), distance (NM) per 2000 ft from SL.
+    A row is the line with OAT C, OAT F, TAS, RoC ft/min, RoC m/s, time, fuel, distance; the altitude is printed above it."""
+    ls, w, h = lines(page)
+    dec = lambda t: re.fullmatch(r'[-−]?\d+(\.\d+)?', t) is not None
+    data = [(y0, y1, ws[-8:]) for y0, y1, ws in ls if len(ws) >= 8 and all(dec(t) for _, _, t in ws[-8:])]
+    assert len(data) == 11, f'page {page}: {len(data)} data rows, expected 11'
+    num = lambda t: float(t.replace('−', '-'))
+    isa = [num(r[2][0][2]) for r in data]
+    assert isa == [15 - 4 * i for i in range(11)], f'page {page}: unexpected temperatures {isa}'
+    cols = [[num(r[2][i][2]) for r in data] for i in (5, 6, 7)]
+    assert all(c[0] == 0 and c == sorted(c) for c in cols), f'page {page}: values not rising from 0'
+    pct = lambda v, of: round(v / of * 100, 3)
+    centers = [sum((r[2][i][0] + r[2][i][1]) / 2 for r in data) / 11 for i in (5, 6, 7)]
+    pos = {'rows': [[pct(y0 - 3, h), pct(y1 + 3, h)] for y0, y1, _ in data],
+           'cols': [[pct(c - 18, w), pct(c + 18, w)] for c in centers]}
+    return cols, pos
 
 
 def factors(page, keys):
@@ -98,6 +119,13 @@ for speed, pages in CLIMB_PAGES.items():
         v3.append(v)
         afm['pages'][p] = {'label': LABEL[p], **pos}
     afm[speed] = {'pa': list(range(0, 20001, 2000)), 'oat': list(range(-20, 51, 10)), 'pages': pages, 'roc': v3}
+
+tfd = {'pa': list(range(0, 20001, 2000)), 'pages': TFD_PAGES, 'time': [], 'fuel': [], 'dist': []}
+for p in TFD_PAGES:
+    (t, fuel, d), pos = time_fuel_distance(p)
+    tfd['time'].append(t); tfd['fuel'].append(fuel); tfd['dist'].append(d)
+    afm['pages'][p] = {'label': LABEL[p], **pos}
+afm['tfd'] = tfd
 
 for p, keys in FACTOR_PAGES.items():
     afm['pages'][p] = {'label': LABEL[p], 'marks': factors(p, keys)}

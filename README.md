@@ -16,4 +16,5 @@ Offline takeoff, climb and landing performance web app for the Diamond DA50. **D
 - Total gradient: from 16 ft above the DER to the altitude, straight ahead. "Actual takeoff" counts the runway left after the takeoff distance, "Lift-off at DER" does not.
 - Wind model: doubles and veers 30° right from the surface to 2000 ft AGL, constant above.
 - Climb tables: take-off climb (Vy 79 KIAS, flaps T/O) and cruise climb (94 KIAS, flaps UP), both at 90% power. Gradient = rate of climb / ground speed × 0.98.
+- Climb to cruise: AFM time, fuel and distance tables (05-19 to 05-21, ISA), cruise value minus airfield value; ground distance corrected for the mean headwind.
 - AFM data and page images: `python3 scripts/build-afm.py <AFM.pdf>` (issue 018; check the page numbers for a new issue).

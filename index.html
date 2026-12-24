@@ -52,7 +52,11 @@
   <section><div class="head"><h2>Climb</h2><button type="button" id="c-poh">POH</button></div>
     <div class="opts"><div><h3>Wind</h3><div class="seg" id="c-model"></div></div><div><h3>Values</h3><div class="seg" id="c-total"></div></div><div id="c-derbox"><h3>Gradient from DER</h3><div class="seg" id="c-der"></div></div></div>
     <div><h3>Climb speed</h3><div class="seg" id="c-speed"></div></div>
-    <table id="c-table"><thead id="c-head"></thead><tbody id="c-body"></tbody></table><p class="hint" id="c-msg"></p></section>
+    <table id="c-table"><thead id="c-head"></thead><tbody id="c-body"></tbody></table><h3>Altitude over ground distance</h3><div id="c-graph"></div><p class="hint" id="c-read"></p><p class="hint" id="c-msg"></p></section>
+  <section><div class="head"><h2>Climb to cruise</h2><button type="button" id="cr-poh">POH</button></div>
+    <label class="f"><span>Cruise flight level</span><em>FL</em><input id="cruise" inputmode="numeric" maxlength="3" placeholder="100"></label><div class="chips" id="cr-chips"></div>
+    <div class="outs three"><div><span>Time</span><b id="cr-time"></b></div><div><span>Fuel</span><b id="cr-fuel"></b></div><div><span>Ground distance</span><b id="cr-dist"></b></div></div>
+    <p class="msg" id="cr-msg" role="status"></p><p class="hint" id="cr-temp"></p><p class="hint" id="cr-note"></p></section>
 </div>
 <div id="tab-landing" class="tab">
   <section><h2>Airport</h2>

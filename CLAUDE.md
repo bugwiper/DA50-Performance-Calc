@@ -71,6 +71,11 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - Total-Gradient zählt ab 16 ft über dem DER, geradeaus. „Actual“ rechnet die restliche Bahn als Vorteil an, „DER“ nimmt Abheben am DER an. Über 50 % Anzeige „>50“.
 - Zeilen: MSL bis 10.000 ft in 1000er-Schritten, dann 12.000 und 14.000 ft.
 
+**Climb to cruise** (vom Nutzer am 24.12.2026 freigegeben)
+- AFM-Tabellen Time/Fuel/Distance (05-19 bis 05-21): Reiseflughöhe (FL) minus Platz-Druckhöhe, immer Flaps UP, 94 KIAS. Distanz mit mittlerem Gegen-/Rückenwind auf Bahnrichtung korrigiert (App-Rechnung).
+- Abweichende Temperatur: AFM-Werte bleiben Hauptanzeige, darunter Zeit und Distanz aus den Steigtabellen. Fuel nur laut AFM.
+- Graph unter der Steigtabelle: Höhe über Ground Distance, folgt der gewählten Geschwindigkeit.
+
 **AFM-Rechnung (vom Nutzer entschieden)**
 - Bodenzuschläge (Gras, soft, Gefälle) multiplizieren und wirken nur auf die Rollstrecke. 50-ft-Strecke = Rollstrecke mit Zuschlägen + (50 ft − Roll ohne Bodenzuschläge).
 - Wind wirkt auf beide Strecken, ebenso „wet paved“ bei der Landung (+15 %).

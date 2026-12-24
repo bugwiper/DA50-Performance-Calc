@@ -1,6 +1,6 @@
 // Overlay with the original AFM page and the values used for a result marked on it.
 import afm from './afm.json';
-import { cells, climbAt, landing, pressureAlt, up, type Cond } from './calc';
+import { around, cells, climbAt, toCruise, landing, pressureAlt, up, type Cond } from './calc';
 import { perf, type Grid, type Speed } from './perfdata';
 
 type Page = { label: string; rows?: number[][]; cols?: number[][]; marks?: Record<string, number[]> };
@@ -58,11 +58,11 @@ export function openDistancePoh(to: boolean, x: Cond, q: ReturnType<typeof landi
 }
 
 /** Without a result the pages can still be read, with nothing marked. */
-export function openPohPages(kind: 'to' | 'ldg' | Speed) {
+export function openPohPages(kind: 'to' | 'ldg' | 'tfd' | Speed) {
   $('poh-alts').replaceChildren();
-  const rest = { to: 240, ldg: 267, vy: 249, vc: 254 }[kind];
-  show({ to: 'AFM take-off distance', ldg: 'AFM landing distance', vy: 'AFM climb, Vy', vc: 'AFM climb, cruise climb' }[kind],
-    ['No result, so nothing is marked.'], [...[...afm[kind].pages].reverse(), rest].map(page => ({ page, boxes: [] })));
+  const rest = { to: [240], ldg: [267], tfd: [], vy: [249], vc: [254] }[kind];
+  show({ to: 'AFM take-off distance', ldg: 'AFM landing distance', vy: 'AFM climb, Vy', vc: 'AFM climb, cruise climb', tfd: 'AFM climb to cruise' }[kind],
+    ['No result, so nothing is marked.'], [...[...afm[kind].pages].reverse(), ...rest].map(page => ({ page, boxes: [] })));
 }
 
 const NAME: Record<Speed, string> = { vy: 'Vy', vc: 'Cruise climb' };
@@ -83,4 +83,23 @@ export function openClimbPoh(x: Cond, keys: Speed[], model: boolean, total: bool
   if (!views.length) views.push({ page: 249, boxes: [] });
   show('AFM climb', sum, views);
   $('poh-alts').replaceChildren(...alts.map(a => chip(a ? `${a} ft` : 'MSL', a === alt, () => openClimbPoh(x, keys, model, total, alts, a))));
+}
+
+/** Rows for the airfield and the cruise level; the upper row of each and the higher mass are strong. */
+export function openCruisePoh(x: Cond, q: ReturnType<typeof toCruise>) {
+  $('poh-alts').replaceChildren();
+  const t = perf.tfd, mass = around(t.mass, x.mass, 'Mass'), out = new Map<number, Box[]>();
+  const rows = [['Airfield', q.dep], ['Cruise', q.top]].map(([name, pa]) => ({ name, pa: pa as number, j: around(t.pa, pa as number, 'Pressure altitude') }));
+  for (const m of new Set(mass)) {
+    const page = afm.tfd.pages[m], p = pages[page], list: Box[] = [];
+    for (const { j } of rows) for (const n of new Set(j)) for (const col of p.cols!) list.push({ x: col, y: p.rows![n], hi: m === mass[1] && n === j[1] });
+    out.set(page, list);
+  }
+  const m = mass[1];
+  show('AFM climb to cruise', [
+    `${r(x.mass)} kg, airfield PA ${r(q.dep)} ft, cruise PA ${r(q.top)} ft`,
+    ...rows.map(({ name, j }) => `${name}, next higher table value (${t.mass[m]} kg, ${t.pa[j[1]]} ft): ${t.time[m][j[1]]} min, ${t.fuel[m][j[1]]} gal, ${t.dist[m][j[1]]} NM from sea level`),
+    `Interpolated, cruise minus airfield: ${up(q.time)} min, ${up(q.fuel * 10) / 10} gal, ${up(q.air)} NM in still air`,
+    `Ground distance ${up(q.dist)} NM with ${r(Math.abs(q.head))} kt mean ${q.head < 0 ? 'tailwind' : 'headwind'}`,
+  ], ordered(out, afm.tfd));
 }
