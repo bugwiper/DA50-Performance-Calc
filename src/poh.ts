@@ -13,7 +13,7 @@ const r = (v: number) => Math.round(v), f2 = (v: number) => (Math.round(v * 1000
 
 function show(title: string, sum: string[], views: View[], at = 0) {
   const dlg = $('poh') as HTMLDialogElement, v = views[at], p = pages[v.page], page = $('poh-page');
-  $('poh-title').textContent = title;
+  $('poh-title').textContent = title; $('poh-legend').hidden = !views.some(w => w.boxes.length);
   $('poh-sum').replaceChildren(...sum.map(t => Object.assign(document.createElement('li'), { textContent: t })));
   $('poh-tabs').replaceChildren(...views.map((w, i) => chip(pages[w.page].label, i === at, () => show(title, sum, views, i))));
   const img = Object.assign(document.createElement('img'), { src: `./poh/p${v.page}.png`, alt: `AFM page: ${p.label}` });
@@ -57,7 +57,15 @@ export function openDistancePoh(to: boolean, x: Cond, q: ReturnType<typeof landi
   ], [...ordered(out, table), { page: corr, boxes: keys.map(key => ({ x: [12, 90], y: pages[corr].marks![key] })) }]);
 }
 
-const NAME: Record<Speed, string> = { vy: 'Vy', vc: 'Vclimb' };
+/** Without a result the pages can still be read, with nothing marked. */
+export function openPohPages(kind: 'to' | 'ldg' | Speed) {
+  $('poh-alts').replaceChildren();
+  const rest = { to: 240, ldg: 267, vy: 249, vc: 254 }[kind];
+  show({ to: 'AFM take-off distance', ldg: 'AFM landing distance', vy: 'AFM climb, Vy', vc: 'AFM climb, cruise climb' }[kind],
+    ['No result, so nothing is marked.'], [...[...afm[kind].pages].reverse(), rest].map(page => ({ page, boxes: [] })));
+}
+
+const NAME: Record<Speed, string> = { vy: 'Vy', vc: 'Cruise climb' };
 export function openClimbPoh(x: Cond, keys: Speed[], model: boolean, total: boolean, alts: number[], alt: number) {
   const views: View[] = [], sum = [`${r(x.mass)} kg, airfield ${r(x.elev)} ft. At ${alt} ft:`];
   for (const key of keys) {

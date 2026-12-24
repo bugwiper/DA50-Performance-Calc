@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { GAL_KG, cas, cells, speed, tksKg, up, climbAt, climbTable, heading, heightAtDer, landing, lookup, parseWind, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
 import { parseMetar, metarTime, pickMetar, sourceOf, wxFromMetar } from '../src/metar';
 import { perf } from '../src/perfdata';
+import { changelog, changesSince, newer } from '../src/changelog';
+import pkg from '../package.json';
 const x: Cond = { mass: 1900, elev: 1300, qnh: 1013.25, oat: 15, head: 0, cross: 0, slope: 0, grass: 0, wet: false, soft: false };
 const t0 = takeoff(perf, x), o: ClimbOpt = { key: 'vy', model: false, total: true, atDer: false, tora: 1500, ...t0 };
 describe('atmosphere and wind', () => {
@@ -85,4 +87,12 @@ it('turns a METAR into field values and names their source', () => {
   expect(x).toEqual({ wind: '237/08', gust: 18, qnh: '1009', oat: '6' });
   expect(wxFromMetar(parseMetar('EDDS 241120Z 00305KT 9999 06/02 Q1009')!, 3).wind).toBe('360/05');
   expect([sourceOf('1009', x.qnh, '1013'), sourceOf('1013', x.qnh, '1013'), sourceOf('1010', x.qnh, '1013'), sourceOf('1013', undefined, '1013')]).toEqual(['metar', 'default', 'manual', 'default']);
+});
+describe('changelog', () => {
+  it('has an entry for the version in package.json', () => expect(changelog[0].version).toBe(pkg.version));
+  it('lists what is newer than the installed version', () => {
+    expect(newer('0.10.0', '0.9.1')).toBe(true); expect(newer('0.3.0', '0.3.0')).toBe(false);
+    expect(changesSince('0.2.0', '0.3.0').map(e => e.version)).toEqual(['0.3.0']);
+    expect(changesSince('0.3.0', '0.3.0')).toEqual([]);
+  });
 });

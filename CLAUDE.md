@@ -10,6 +10,7 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 
 ## Release
 - Veröffentlicht wird nur durch ein GitHub-Release `vX.Y.Z` (Version vorher in `package.json` setzen, committen, pushen, `gh release create` mit kurzen Änderungsnotizen). Ein Push auf `main` testet nur.
+- Jedes Release braucht einen Eintrag in `src/changelog.ts` (Englisch, für den Nutzer verständlich). Er erscheint nach dem Update als „What’s new“.
 - Start bei 0.1.0. 1.0.0 erst, wenn die AFM-Werte gegengelesen sind (Vorschlag).
 
 ## Aufbau
@@ -62,8 +63,8 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - Bahngrafik füllt immer die Breite, Strecken darin maßstäblich, bei Intersection versetzt.
 
 **Climb**
-- Immer nur eine Geschwindigkeit, Standard Vclimb. Kein Vergleich nebeneinander.
-- Nur Vy und Vclimb, da das Handbuch keine Steigtabelle für V50/Vx hat. V50 nur als Referenz neben VR.
+- Immer nur eine Geschwindigkeit, Standard Cruise Climb (intern `vc`). Kein Vergleich nebeneinander. Knöpfe nennen die Konfiguration: „Vy 79 · Flaps T/O“, „Vy 94 · Flaps UP“ (beides Vy, je Klappenstellung; nie „best gradient“, da das nicht immer stimmt).
+- Nur Vy (Flaps T/O) und Cruise Climb (Flaps UP), da das Handbuch keine Steigtabelle für V50/Vx hat. V50 nur als Referenz neben VR.
 - Bis 50 ft gilt die Startstrecke aus dem Handbuch, danach die gewählte Geschwindigkeit.
 - Wind: Modell (bis 2000 ft AGL doppelte Stärke und 30° Rechtsdrehung, darüber konstant) oder Bodenwind für alle Höhen.
 - Werte: „Total“ ab Platz bis zur Höhe oder „At altitude“.

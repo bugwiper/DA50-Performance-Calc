@@ -1,6 +1,6 @@
 import { perf, type Speed } from './perfdata';
 import { initUpdates } from './update';
-import { openClimbPoh, openDistancePoh } from './poh';
+import { openClimbPoh, openDistancePoh, openPohPages } from './poh';
 import { GAL_KG, up, tksKg, climbTable, densityAlt, heading, heightAtDer, landing, num, parseWind, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
 import { fetchCheckwx, fetchMetar, sourceOf, wxFromMetar, metarTime, parseMetar } from './metar';
 import { byId, km, loadAirports, nearest, search, type Airport, type Runway } from './airports';
@@ -189,7 +189,7 @@ function drawLeg(p: P, from?: string) {
     strip(id('strip'), { L, s, roll: to ? [s, s + a1] : [b1 - a1, b1], dist: [s, s + b1], f: s + b1 * fac, num: name, cut: g.ixname || 'Start', res, endLabel: to ? 'DER' : 'End', desc: `${title.textContent}. ${to ? 'Run' : 'Roll'} ${a1} m, distance ${b1} m, reserve ${res} m.` });
     sum = `${Math.round(kg)} kg · Rwy ${name}${isIx ? '/' + (g.ixname || 'int') : ''} · ${to ? 'Run ' + a1 : 'Dist ' + b1} m · Reserve ${String(res).replace('-', '−')} m`;
   } catch (e) { text = (e as Error).message; cls = /^Enter/.test(text) ? '' : 'bad'; if (!clim && !/^Enter/.test(text)) clim = text; sum = `${Number.isFinite(kg) ? Math.round(kg) + ' kg · ' : ''}${text}`; }
-  if (!out) pohDist[p] = null; $<HTMLButtonElement>(id('poh')).disabled = !out;
+  if (!out) pohDist[p] = null;
   $(id('strip')).hidden = !out; put(id('o1'), out?.a ?? NaN, 'm'); put(id('o2'), out?.b ?? NaN, 'm'); put(id('o3'), out?.res ?? NaN, 'm'); $(id('o3')).className = cls;
   msg.className = 'msg ' + cls; msg.textContent = text; if (out) { const k = el('span', key(to ? 'Run' : 'Roll', 'Distance over 50 ft', String(fac)), 'hint'); k.style.display = 'block'; msg.append(k); }
   if (S.tab === (to ? 'takeoff' : 'landing')) { $('sum').replaceChildren(...(wxFlag ? [el('b', '⚠ WX', 'wx'), ' · '] : []), sum); $('sum').className = cls; }
@@ -201,7 +201,7 @@ function drawClimb(x: Cond, problem: string, o: { tora: number; run: number; dis
   seg('c-model', [['Rises with altitude', S.model, () => { S.model = true; }], ['As at airport', !S.model, () => { S.model = false; }]]);
   seg('c-total', [['Total from airport', S.total, () => { S.total = true; }], ['At altitude', !S.total, () => { S.total = false; }]]);
   seg('c-der', [['Actual takeoff', !S.atDer, () => { S.atDer = false; }], ['Lift-off at DER', S.atDer, () => { S.atDer = true; }]]); $('c-derbox').hidden = !S.total;
-  seg('c-speed', ([['vy', 'Vy'], ['vc', 'Vclimb']] as [Speed, string][]).map(([k, t]) => [`${t} ${Number.isFinite(x.mass) ? Math.round(speed(perf.speeds[k], x.mass)) : '–'} kt`, S.climbSpeed === k, () => { S.climbSpeed = k; }]));
+  seg('c-speed', ([['vy', 'Vy', 'T/O'], ['vc', 'Vy', 'UP']] as [Speed, string, string][]).map(([k, t, fl]) => [`${t} ${Number.isFinite(x.mass) ? Math.round(speed(perf.speeds[k], x.mass)) : '–'} · Flaps ${fl}`, S.climbSpeed === k, () => { S.climbSpeed = k; }]));
   const h0 = S.total ? `From ${Number.isFinite(x.elev) ? x.elev : '–'} ft to` : 'At altitude', dn = (v: number, s: number) => Math.floor(v / s + 1e-9) * s;
   const opt: ClimbOpt = { key: S.climbSpeed, model: S.model, total: S.total, atDer: S.atDer, tora: NaN, run: NaN, dist: NaN, ...o };
   const table = (key: Speed, atDer: boolean) => problem ? [] : climbTable(perf, x, { ...opt, key, atDer }, ALTS);
@@ -210,11 +210,10 @@ function drawClimb(x: Cond, problem: string, o: { tora: number; run: number; dis
   const row = (alt: number, cells: string[], none: boolean) => { const tr = el('tr', '', none ? 'no' : ''); tr.append(el('td', alt ? alt.toLocaleString('en-US') + ' ft' : 'Sea level'), ...cells.map(c => el('td', c))); if (!none) tr.onclick = () => pohClimb?.(alt); return tr; };
   const elev = x.elev, alts = problem ? [] : ALTS.filter(a => a - elev > 50);
   pohClimb = alts.length ? alt => openClimbPoh(x, [S.climbSpeed], S.model, S.total, alts, alt ?? alts.find(a => a - elev >= 1000) ?? alts[0]) : null;
-  $<HTMLButtonElement>('c-poh').disabled = !pohClimb;
   const rows = table(S.climbSpeed, S.atDer), hr = el('tr'); hr.append(th(h0), th('RoC', 'fpm'), th('Gradient', '%'), th('Gradient', 'ft/NM')); $('c-head').replaceChildren(hr);
   $('c-body').replaceChildren(...ALTS.map((alt, i) => { const r = rows[i], g = has(r?.grad); return row(alt, [has(r?.roc) ? String(dn(r.roc, 10)) : '–', g ? pct(r.grad) : r?.beforeDer ? 'before DER' : '–', g ? ftnm(r.grad) : '–'], !has(r?.roc)); }));
   let h = NaN; try { if (o && !problem) h = heightAtDer(perf, x, { ...opt, ...o }); } catch { /* no climb */ } put('t-o4', Math.floor(h / 10) * 10, 'ft');
-  $('c-msg').textContent = problem ? 'Climb: ' + (n.length ? 'enter ' + problem : problem) + '.' : 'AFM climb tables at 90% power: Vy with flaps T/O, Vclimb is the cruise climb with flaps UP. Gradient = rate of climb / ground speed × 0.98. ' + (S.model ? 'Wind doubles and veers 30° right up to 2000 ft above the airport, then stays constant. ' : 'Airport wind is used at all altitudes. ')
+  $('c-msg').textContent = problem ? 'Climb: ' + (n.length ? 'enter ' + problem : problem) + '.' : 'AFM climb tables at 90% power: flaps T/O from the take-off climb table, flaps UP from the cruise climb table. Gradient = rate of climb / ground speed × 0.98. ' + (S.model ? 'Wind doubles and veers 30° right up to 2000 ft above the airport, then stays constant. ' : 'Airport wind is used at all altitudes. ')
     + (S.total ? `Actual: runway left after the takeoff distance counts. Lift-off at DER: conservative. Up to 50 ft from the takeoff distance, then with the chosen speed. Gradient counts from 16 ft above the DER, straight ahead. Acceleration and retraction are not included.${o ? '' : ' Gradients need a takeoff result.'}` : 'Values apply to the moment of passing each altitude.');
 }
 function draw(from?: string) {
@@ -275,8 +274,8 @@ function locate(p: P, pick?: (l: { a: Airport; note: string }[]) => void) {
     if (n[0]?.d < 4) { setAirport(p, n[0].a); $(p + '-apmsg').textContent ||= 'Found by location.'; draw(); } else if (pick) { msg.textContent = 'Not at an airport. Nearest ones:'; pick(n.map(({ a, d }) => ({ a, note: Math.round(d / 1.852) + ' NM' }))); }
   }, () => { if (pick) msg.textContent = 'Location not available. Search for the airport instead.'; }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
 }
-for (const p of legs) $(p + '-poh').onclick = () => pohDist[p]?.();
-$('c-poh').onclick = () => pohClimb?.();
+for (const p of legs) $(p + '-poh').onclick = () => (pohDist[p] ?? (() => openPohPages(p === 't' ? 'to' : 'ldg')))();
+$('c-poh').onclick = () => pohClimb ? pohClimb() : openPohPages(S.climbSpeed);
 $('t-full').onclick = () => { S.t.ix = false; draw(); }; $('t-ix').onclick = () => { S.t.ix = true; draw(); };
 $('t-ixsave').onclick = () => { const g = S.t, k = rwKey(g); S.ixs[k] = [...(S.ixs[k] ?? []).filter(x => x.name !== g.ixname), { name: g.ixname, tora: g.ixtora }]; draw(); };
 document.addEventListener('focusin', e => { const t = e.target as HTMLInputElement; if (t.matches('.f input:not([type=text]),.step input,.seat input')) setTimeout(() => t.select(), 0); });
