@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GAL_KG, cas, cells, speed, tksKg, up, climbAt, climbTable, heading, heightAtDer, landing, lookup, parseWind, pressureAlt, takeoff, wholeComps, wind, windAloft, OutOfRange, type ClimbOpt, type Cond } from '../src/calc';
-import { parseMetar, metarTime, pickMetar } from '../src/metar';
+import { parseMetar, metarTime, pickMetar, sourceOf, wxFromMetar } from '../src/metar';
 import { perf } from '../src/perfdata';
 const x: Cond = { mass: 1900, elev: 1300, qnh: 1013.25, oat: 15, head: 0, cross: 0, slope: 0, grass: 0, wet: false, soft: false };
 const t0 = takeoff(perf, x), o: ClimbOpt = { key: 'vy', model: false, total: true, atDer: false, tora: 1500, ...t0 };
@@ -78,4 +78,11 @@ describe('metar', () => {
   it('VRB, inches, MPS', () => { expect(parseMetar('KJFK 010051Z VRB03KT 10SM 07/02 A2992 RMK AO2')).toMatchObject({ vrb: true, dir: null, kt: 3, qnh: 1013 }); expect(parseMetar('LKPR 010051Z 24005MPS CAVOK 07/02 Q1013')!.kt).toBe(10); });
   it('missing groups stay empty', () => expect(parseMetar('EDTY 212150Z /////KT //// ///// Q////')).toMatchObject({ kt: null, oat: null, qnh: null }));
   it('time across month end', () => expect(metarTime(parseMetar('EDDS 312350Z 24008KT 07/02 Q1013')!, new Date('2027-01-01T00:10Z'))).toBe(Date.UTC(2026, 11, 31, 23, 50)));
+});
+
+it('turns a METAR into field values and names their source', () => {
+  const x = wxFromMetar(parseMetar('EDDS 241120Z 24008G18KT 9999 06/02 Q1009')!, 3);
+  expect(x).toEqual({ wind: '237/08', gust: 18, qnh: '1009', oat: '6' });
+  expect(wxFromMetar(parseMetar('EDDS 241120Z 00305KT 9999 06/02 Q1009')!, 3).wind).toBe('360/05');
+  expect([sourceOf('1009', x.qnh, '1013'), sourceOf('1013', x.qnh, '1013'), sourceOf('1010', x.qnh, '1013'), sourceOf('1013', undefined, '1013')]).toEqual(['metar', 'default', 'manual', 'default']);
 });

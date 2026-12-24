@@ -50,3 +50,12 @@ export async function fetchCheckwx(icao: string, lat: number, lon: number, key: 
   };
   return (/^[A-Z]{4}$/.test(icao) ? await get(`${icao}/decoded`) : null) ?? await get(`lat/${lat}/lon/${lon}/decoded?limit=1`);
 }
+
+/** What a METAR puts into the weather fields. The METAR wind is true, the fields are magnetic (vari: east positive). */
+export function wxFromMetar(m: Metar, vari: number) {
+  const dir = () => String((Math.round((m.dir! - vari + 360) % 360) % 360) || 360).padStart(3, '0');
+  return { wind: m.kt === null ? '' : m.kt === 0 ? '000/00' : `${m.vrb || m.dir === null ? 'VRB' : dir()}/${String(m.kt).padStart(2, '0')}`,
+    gust: m.gust ?? 0, qnh: m.qnh === null ? '' : String(m.qnh), oat: m.oat === null ? '' : String(m.oat) };
+}
+/** Where a weather value comes from: the applied METAR, the ISA default, or typed by hand. */
+export const sourceOf = (value: string, metar: string | undefined, dflt: string) => value === metar ? 'metar' : value === dflt ? 'default' : value ? 'manual' : '';

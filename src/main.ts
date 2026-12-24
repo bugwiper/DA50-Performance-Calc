@@ -2,7 +2,7 @@ import { perf, type Speed } from './perfdata';
 import { initUpdates } from './update';
 import { openClimbPoh, openDistancePoh } from './poh';
 import { GAL_KG, up, tksKg, climbTable, densityAlt, heading, heightAtDer, landing, num, parseWind, pressureAlt, speed, takeoff, wholeComps, wind, type ClimbOpt, type Cond } from './calc';
-import { fetchCheckwx, fetchMetar, metarTime, parseMetar } from './metar';
+import { fetchCheckwx, fetchMetar, sourceOf, wxFromMetar, metarTime, parseMetar } from './metar';
 import { byId, km, loadAirports, nearest, search, type Airport, type Runway } from './airports';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,7 +11,7 @@ type P = 't' | 'l';
 type Preset = { name: string; seats: string[]; fuel?: string };
 type Ix = { name: string; tora: string };
 const newLeg = () => ({ ap: '', rw: '', dir: '', len: '', elev: '', slope: '0', grass: 0, wet: false, soft: false,
-  metar: '', metarFor: '', wind: '000/00', gust: 0, qnh: '1013', oat: '15', from: '', time: 0, filled: false,
+  metar: '', metarFor: '', applied: '', prevWind: '', prevGust: 0, wind: '000/00', gust: 0, qnh: '1013', oat: '15', from: '', time: 0, filled: false,
   over: false, tail: false, head: '0', left: true, cross: '0', ix: false, ixname: '', ixtora: '' });
 type Leg = ReturnType<typeof newLeg>;
 const SEATS = [['Pilot', 80], ['Front right', 80], ['Rear left', 80], ['Rear centre', 80], ['Rear right', 80], ['Baggage', 20]] as const;
@@ -32,6 +32,10 @@ if (!S.fl133) { if (S.fl === '1.43') S.fl = start.fl; S.fl133 = true; }
 for (const g of [S.t, S.l] as (ReturnType<typeof newLeg> & { example?: boolean })[]) if (g.example) {
   if (g.filled) Object.assign(g, { wind: '000/00', gust: 0, qnh: '1013', oat: '15', from: '', time: 0, filled: false });
   g.metar = ''; g.example = false;
+}
+for (const g of [S.t, S.l]) {
+  if (g.filled && !g.applied) g.applied = g.metar;
+  if (g.over && g.wind) Object.assign(g, { prevWind: g.wind, prevGust: g.gust, wind: '', gust: 0 });
 }
 const save = () => { S.saved = Date.now(); try { localStorage.setItem('da50v2', JSON.stringify(S)); } catch { /* ignore */ } };
 
@@ -82,10 +86,15 @@ async function loadMetar(p: P) {
     merr[p] = /^CheckWX/.test(t) ? t + '.' : S.key ? 'No answer from CheckWX. Check the connection and the key in Settings, or paste a METAR.' : 'No connection to the METAR service. Enter values or paste a METAR.'; }
   draw();
 }
+const variFor = (g: Leg, icao: string) => (byId(icao) ?? airport(g))?.vari ?? 0;
 function fill(p: P) {
-  const g = S[p], m = parseMetar(g.metar); if (!m) return; const vari = (byId(m.icao) ?? airport(g))?.vari ?? 0;
-  g.wind = m.kt === null ? '' : m.kt === 0 ? '000/00' : `${m.vrb || m.dir === null ? 'VRB' : deg((m.dir - vari + 360) % 360)}/${String(m.kt).padStart(2, '0')}`; // METAR wind is true, fields are magnetic
-  Object.assign(g, { gust: m.gust ?? 0, oat: m.oat === null ? '' : String(m.oat), qnh: m.qnh === null ? '' : String(m.qnh), from: m.icao, time: metarTime(m) || 0, filled: true, over: false });
+  const g = S[p], m = parseMetar(g.metar); if (!m) return;
+  Object.assign(g, wxFromMetar(m, variFor(g, m.icao)), { applied: g.metar, from: m.icao, time: metarTime(m) || 0, filled: true, over: false });
+}
+/** Source of each weather field, judged by the values themselves. */
+function sources(g: Leg) {
+  const m = parseMetar(g.applied), x = m ? wxFromMetar(m, variFor(g, m.icao)) : undefined;
+  return { wind: g.over || !g.wind ? '' : sourceOf(`${g.wind}|${g.gust}`, x && `${x.wind}|${x.gust}`, '000/00|0'), qnh: sourceOf(g.qnh, x?.qnh, '1013'), oat: sourceOf(g.oat, x?.oat, '15') };
 }
 const cond = (g: Leg, m: number): Cond => ({ mass: m, elev: num(g.elev), qnh: num(g.qnh), oat: num(g.oat), slope: z(g.slope), grass: g.grass, wet: g.wet, soft: g.soft, ...used(g) });
 function missing(g: Leg) {
@@ -126,19 +135,32 @@ function drawLeg(p: P, from?: string) {
   $(id('gopt')).hidden = to && !g.grass; if (!to) { $('l-wetlab').textContent = g.grass ? 'Grass wet' : 'Runway wet'; $('l-softbox').hidden = !g.grass; } inp(id('wet')).checked = g.wet; inp(id('soft')).checked = g.soft;
   // METAR box
   const pm = parseMetar(g.metar), mm = $(id('mmsg')); const age = (t: number) => { const x = Math.round((Date.now() - t) / 6e4); return x > 1440 ? 'over a day old' : `${Math.max(0, x)} min old`; };
-  const st = pm ? byId(pm.icao) : undefined, old = !!pm && Date.now() - metarTime(pm) > 36e5, away = a && st && st.id !== a.id ? `, ${Math.round(km(a.lat, a.lon, st.lat, st.lon) / 1.852)} NM from ${a.id}` : '';
-  mm.textContent = merr[p] || (pm ? `${pm.icao}${away}, ${age(metarTime(pm))}` : g.metar.trim() ? 'Not a readable METAR.' : ''); mm.className = 'hint' + (merr[p] || away || old || (g.metar && !pm) ? ' warn' : '');
+  const nm = (icao: string) => { const st = byId(icao); return a && st && st.id !== a.id ? `${Math.round(km(a.lat, a.lon, st.lat, st.lon) / 1.852)} NM` : ''; };
+  const old = !!pm && Date.now() - metarTime(pm) > 36e5, away = !!(a && pm && pm.icao !== a.id);
+  mm.textContent = merr[p] || (pm ? `${pm.icao}${away && nm(pm.icao) ? `, ${nm(pm.icao)} from ${a!.id}` : ''}, ${age(metarTime(pm))}` : g.metar.trim() ? 'Not a readable METAR.' : ''); mm.className = 'hint' + (merr[p] || away || old || (g.metar && !pm) ? ' warn' : '');
   if (merr[p] && !merr[p].startsWith('Loading') && a) mm.append(btn('Try again', false, () => { loadMetar(p); }));
-  $<HTMLButtonElement>(id('fill')).disabled = !pm;
-  const wm = $(id('wmsg')), stale = g.filled && (Date.now() - g.time > 36e5 || (a && g.from !== a.id)); wm.className = 'hint' + (stale ? ' warn' : '');
-  wm.textContent = (g.filled ? `Values from METAR ${g.from}, ${age(g.time)}.` : '') + (g.gust ? ` Gusting ${g.gust} kt.` : '') + (g.wind.startsWith('VRB') ? ' Variable wind counts fully as tail and crosswind.' : '');
+  const pending = !!pm && g.metar.trim() !== g.applied.trim();
+  $<HTMLButtonElement>(id('fill')).disabled = !pm; $(id('fill')).textContent = pending ? 'Fill from METAR · not applied yet' : 'Fill from METAR';
+  // field marks and the warning block
+  const src = sources(g), inUse = Object.values(src).includes('metar');
+  for (const [field, v] of [['wdir', src.wind], ['wkt', src.wind], ['qnh', src.qnh], ['oat', src.oat]]) { const box = inp(id(field)).parentElement!; box.classList.remove('src-metar', 'src-manual', 'src-default'); if (v) box.classList.add('src-' + v); }
+  for (const k of ['wdir', 'wkt']) inp(id(k)).placeholder = g.over ? 'manual' : k === 'wdir' ? '240' : '8';
+  const warns: string[] = [], far = (icao: string) => nm(icao) ? `${icao}, ${nm(icao)} away` : icao;
+  if (inUse && a && g.from !== a.id) warns.push(pm?.icao === g.from ? `No METAR for ${a.id}. The applied weather is from ${far(g.from)}.` : `The applied weather is from ${far(g.from)}, not from ${a.id}.`);
+  else if (away) warns.push(`No METAR for ${a!.id}. The loaded one is from ${far(pm!.icao)}.`);
+  if (inUse && Date.now() - g.time > 36e5) warns.push(`The applied METAR ${g.from} is ${age(g.time)}.`);
+  $(id('wxwarn')).replaceChildren(...warns.map(t => el('p', t))); $(id('wxwarn')).hidden = !warns.length;
+  const wxFlag = warns.length || pending;
+  const wm = $(id('wmsg')); wm.className = 'hint';
+  wm.textContent = (inUse ? `METAR ${g.from} applied, ${age(g.time)}.` : '') + (g.gust ? ` Gusting ${g.gust} kt.` : '') + (g.wind.startsWith('VRB') ? ' Variable wind counts fully as tail and crosswind.' : '');
   // live values
   const w = used(g), c = wholeComps(w.head, w.cross), tail = g.over ? g.tail : c.tail;
-  $(id('live')).classList.toggle('over', g.over); $(id('hl')).textContent = tail ? 'Tailwind' : 'Headwind'; $(id('head')).parentElement!.classList.toggle('tail', tail);
+  $(id('hl')).textContent = tail ? 'Tailwind' : 'Headwind'; $(id('head')).parentElement!.classList.toggle('tail', tail);
+  for (const k of ['head', 'cross']) { const box = inp(id(k)).parentElement!, v = g.over ? 'manual' : Number.isFinite(used(g).head) ? src.wind : ''; box.classList.remove('src-metar', 'src-manual', 'src-default'); if (v) box.classList.add('src-' + v); }
   if (from !== id('head')) inp(id('head')).value = g.over ? g.head : Number.isFinite(w.head) ? String(c.head) : ''; if (from !== id('cross')) inp(id('cross')).value = g.over ? g.cross : Number.isFinite(w.cross) ? String(c.cross) : '';
   $(id('hflip')).textContent = tail ? 'Tail' : 'Head'; $(id('xflip')).textContent = (g.over ? g.left : c.left) ? 'Left' : 'Right';
-  $(id('cmsg')).textContent = g.over ? 'Entered by hand. The wind field is not used.' : 'Calculated. Type here to enter components directly.'; $(id('cmsg')).className = 'hint' + (g.over ? ' warn' : '');
-  if (Math.abs(w.cross) > perf.demonstratedCross) { $(id('cmsg')).textContent += ` Crosswind above the demonstrated ${perf.demonstratedCross} kt.`; $(id('cmsg')).className = 'hint warn'; } $(id('back')).hidden = !g.over;
+  $(id('cmsg')).textContent = g.over ? 'Entered by hand. The wind fields are cleared.' : 'Calculated. Type here to enter components directly.'; $(id('cmsg')).className = 'hint' + (g.over ? ' warn' : '');
+  if (Math.abs(w.cross) > perf.demonstratedCross) { $(id('cmsg')).textContent += ` Crosswind above the demonstrated ${perf.demonstratedCross} kt.`; $(id('cmsg')).className = 'hint warn'; } $(id('back')).hidden = !g.over || !g.prevWind; $(id('back')).textContent = `Restore wind ${g.prevWind}`;
   put(id('mass'), Math.round(kg), 'kg'); put(id('da'), Math.round(densityAlt(pressureAlt(num(g.elev), num(g.qnh)), num(g.oat))), 'ft');
   if (to) { const v = $('t-vr'), f = (q: number) => Number.isFinite(q) ? Math.round(q) : '–'; v.textContent = `${f(speed(perf.speeds.vr, kg))} / ${f(speed(perf.speeds.v50, kg))}`; v.append(el('small', 'KIAS')); }
   // start point
@@ -170,7 +192,7 @@ function drawLeg(p: P, from?: string) {
   if (!out) pohDist[p] = null; $<HTMLButtonElement>(id('poh')).disabled = !out;
   $(id('strip')).hidden = !out; put(id('o1'), out?.a ?? NaN, 'm'); put(id('o2'), out?.b ?? NaN, 'm'); put(id('o3'), out?.res ?? NaN, 'm'); $(id('o3')).className = cls;
   msg.className = 'msg ' + cls; msg.textContent = text; if (out) { const k = el('span', key(to ? 'Run' : 'Roll', 'Distance over 50 ft', String(fac)), 'hint'); k.style.display = 'block'; msg.append(k); }
-  if (S.tab === (to ? 'takeoff' : 'landing')) { $('sum').textContent = sum; $('sum').className = cls; }
+  if (S.tab === (to ? 'takeoff' : 'landing')) { $('sum').replaceChildren(...(wxFlag ? [el('b', '⚠ WX', 'wx'), ' · '] : []), sum); $('sum').className = cls; }
   if (!to) { put('l-o4', Math.round(speed(perf.speeds.vref, kg)), 'KIAS'); return; }
   drawClimb(x, clim, out ? { tora: avail, run: out.a, dist: out.b } : null, n);
 }
@@ -236,9 +258,9 @@ for (const p of legs) {
   $(id('vrb')).onclick = () => { const [d, k = ''] = G().wind.split('/'), on = d !== 'VRB'; setWind(on ? 'VRB' : '', k); if (on && !+k) wkt.focus(); };
   const flip = (k: 'slope' | 'oat') => (e: Event) => { e.preventDefault(); const n = num(G()[k]); if (Number.isFinite(n)) { G()[k] = String(-n || 0); if (k === 'oat') G().filled = false; draw(); } };
   $(id('neg')).onclick = flip('oat'); $(id('slneg')).onclick = flip('slope');
-  const take = () => { const g = G(); if (g.over) return; const w = comps(g), c = wholeComps(w.head, w.cross); g.over = true; g.tail = c.tail; g.left = c.left; g.head = String(c.head || 0); g.cross = String(c.cross || 0); };
+  const take = () => { const g = G(); if (g.over) return; const w = comps(g), c = wholeComps(w.head, w.cross); Object.assign(g, { prevWind: g.wind, prevGust: g.gust, wind: '', gust: 0 }); g.over = true; g.tail = c.tail; g.left = c.left; g.head = String(c.head || 0); g.cross = String(c.cross || 0); };
   for (const k of ['head', 'cross'] as const) inp(id(k)).oninput = () => { take(); G()[k] = inp(id(k)).value; draw(id(k)); };
-  $(id('hflip')).onclick = () => { take(); G().tail = !G().tail; draw(); }; $(id('xflip')).onclick = () => { take(); G().left = !G().left; draw(); }; $(id('back')).onclick = () => { G().over = false; draw(); };
+  $(id('hflip')).onclick = () => { take(); G().tail = !G().tail; draw(); }; $(id('xflip')).onclick = () => { take(); G().left = !G().left; draw(); }; $(id('back')).onclick = () => { const g = G(); Object.assign(g, { wind: g.prevWind, gust: g.prevGust, over: false }); draw(); };
   inp(id('wet')).onchange = () => { G().wet = inp(id('wet')).checked; draw(); }; inp(id('soft')).onchange = () => { G().soft = inp(id('soft')).checked; draw(); };
   $(id('fill')).onclick = () => { fill(p); draw(); };
   $<HTMLSelectElement>(id('rw')).onchange = () => { setRunway(p, airport(G())?.ends.find(e => e.id === $<HTMLSelectElement>(id('rw')).value)); draw(); };
@@ -269,3 +291,5 @@ const lastUse = S.saved; draw();
 loadAirports().then(date => { $('data').textContent = `Performance: ${perf.source}. Airports: OurAirports, ${date}, no guarantee of accuracy.`; draw(); for (const p of ['t', 'l'] as const) { const m = parseMetar(S[p].metar); if (!m || Date.now() - metarTime(m) > 18e5) loadMetar(p); } if (S.gps && Date.now() - lastUse > 18e5) locate('t'); }).catch(() => { $('t-apmsg').textContent = $('l-apmsg').textContent = 'Airport database did not load. Manual entry still works.'; });
 setInterval(() => { if (!(document.activeElement as HTMLElement)?.matches?.('input,select,textarea')) draw(); }, 60000);
 initUpdates();
+// METAR ages move on while the app just sits there
+setInterval(() => { if (!document.activeElement?.matches('input,textarea,select')) draw(); }, 60000);

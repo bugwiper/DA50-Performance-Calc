@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="./src/style.css"></head><body>
 <header><div class="wrap"><nav><button data-tab="aircraft">Aircraft</button><button data-tab="takeoff">Takeoff</button><button data-tab="landing">Landing</button><button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button></nav>
 <p id="sum"></p></div></header>
-<main class="wrap"><p class="demo" id="demo">AFM values not yet verified. Icing conditions (S003) and the air conditioning supplement are not covered. Do not use for flight.</p>
+<main class="wrap">
 <div id="tab-aircraft" class="tab">
   <section><h2>Mass</h2><div class="outs"><div><span>Takeoff mass</span><b id="w-tom"></b></div><div><span>Remaining</span><b id="w-rem"></b></div><div><span>Fuel</span><b id="w-fuel"></b></div><div><span>Load</span><b id="w-load"></b></div></div><div class="bar"><i id="w-bar"></i></div><p class="msg" id="w-msg"></p></section>
   <section><h2>Presets</h2><div class="chips" id="presets"></div><div class="row" id="saverow" hidden><input id="presetname" type="text" placeholder="Preset name" aria-label="Preset name" maxlength="18"><button class="pri" id="presetsave">Save</button></div></section>
@@ -34,6 +34,7 @@
     <div class="checks" id="t-gopt"><label><input type="checkbox" id="t-wet">Grass wet</label><label><input type="checkbox" id="t-soft">Soft ground</label></div>
     <p class="hint">Takeoff on grass longer than 25 cm is not recommended.</p></section>
   <section><h2>Weather</h2>
+    <div class="wxwarn" id="t-wxwarn" role="alert" hidden></div>
     <label class="f"><span id="t-mlab">METAR</span><textarea id="t-metar" rows="2" placeholder="Loads with the airport, or paste one here" autocapitalize="characters" spellcheck="false"></textarea></label>
     <p class="hint" id="t-mmsg" role="status"></p><button class="pri wide" id="t-fill">Fill from METAR</button>
     <div class="grid"><div class="f"><span><label for="t-wdir">Wind from, mag</label></span><input id="t-wdir" inputmode="numeric" autocomplete="off" placeholder="240"><em>°</em><button type="button" class="ic" id="t-vrb">VRB</button></div>
@@ -67,6 +68,7 @@
     <div class="checks" id="l-gopt"><label><input type="checkbox" id="l-wet"><span id="l-wetlab">Grass wet</span></label><label id="l-softbox"><input type="checkbox" id="l-soft">Soft ground</label></div>
     <p class="hint">AFM: grass longer than 10 cm adds at least 25%.</p></section>
   <section><h2>Weather</h2>
+    <div class="wxwarn" id="l-wxwarn" role="alert" hidden></div>
     <label class="f"><span id="l-mlab">METAR</span><textarea id="l-metar" rows="2" placeholder="Loads with the airport, or paste one here" autocapitalize="characters" spellcheck="false"></textarea></label>
     <p class="hint" id="l-mmsg" role="status"></p><button class="pri wide" id="l-fill">Fill from METAR</button>
     <div class="grid"><div class="f"><span><label for="l-wdir">Wind from, mag</label></span><input id="l-wdir" inputmode="numeric" autocomplete="off" placeholder="240"><em>°</em><button type="button" class="ic" id="l-vrb">VRB</button></div>
@@ -86,7 +88,7 @@
   <section><h2>Safety factors</h2><div class="grid"><label class="f"><span>Takeoff distance</span><input id="ft" inputmode="decimal"><em>×</em></label><label class="f"><span>Landing distance</span><input id="fl" inputmode="decimal"><em>×</em></label></div><p class="hint">The factor is applied to the distance over 50 ft and compared with TORA or LDA. It sets the colour of the result.</p></section>
   <section><h2>METAR</h2><label class="f"><span>CheckWX API key, optional, stored on this device only</span><input id="apikey" type="password" autocomplete="off"></label><p class="hint">With a key the METAR comes from CheckWX (checkwxapi.com), without one from the Iowa Environmental Mesonet. Neither is an official briefing source.</p></section>
   <section><h2>App</h2><p id="version"></p><p class="hint" id="upd" role="status"></p><button type="button" class="wide" id="upd-check">Check for update</button></section>
-  <section><h2>Data</h2><p id="data"></p></section>
+  <section><h2>Data</h2><p class="hint warn" id="demo">AFM values not yet verified. Icing conditions (S003) and the air conditioning supplement are not covered. Do not use for flight.</p><p id="data"></p></section>
 </div></main>
 <dialog id="poh" aria-labelledby="poh-title"><div class="head"><h2 id="poh-title"></h2><button type="button" id="poh-close">Close</button></div><div class="chips" id="poh-alts"></div><ul id="poh-sum"></ul><div class="chips" id="poh-tabs"></div><p class="hint">Orange: next higher table value. Yellow: values used for interpolation or correction. Tap the page to zoom.</p><div id="poh-scroll"><div id="poh-page"></div></div></dialog>
 <script type="module" src="./src/main.ts"></script></body></html>

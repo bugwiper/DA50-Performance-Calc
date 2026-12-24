@@ -2,7 +2,7 @@
 
 Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Ziel: GitHub Pages, auf dem iPhone/iPad als Homescreen-App, offline nutzbar. Privates Projekt eines IFR-Piloten.
 
-**Status (24.12.2026): AFM-Werte übernommen, vom Nutzer noch nicht gegengelesen (`verified: false`).** Solange das so ist, muss der Warnhinweis sichtbar bleiben.
+**Status (24.12.2026): AFM-Werte übernommen, vom Nutzer noch nicht gegengelesen (`verified: false`).** Solange das so ist, steht der Warnhinweis in den Einstellungen unter „Data“ (vom Nutzer so entschieden).
 
 ## Befehle
 - `npm install`, `npm run dev`, `npm test`, `npm run build`
@@ -50,6 +50,10 @@ Offline-Web-App (PWA) für Start-, Steig- und Landeleistung der Diamond DA50. Zi
 - METAR lädt nach der Platzwahl, erst „Fill from METAR“ übernimmt die Werte in die Rechnung.
 - Alle Richtungsfelder sind missweisend. METAR-Wind ist rechtweisend und wird mit der Ortsmissweisung umgerechnet.
 - Wind als Richtung/Stärke oder direkt als Head-/Tail- und Crosswind. Rückenwind farbig hervorheben. Böen zählen für Rücken- und Seitenwind, nie als Gegenwind. VRB zählt voll als Rücken- und Seitenwind.
+
+- Herkunft je Wetterfeld, nach Werten beurteilt: grün „METAR“, orange „manual“, grau „default“ (ISA). Rückenwind rot.
+- Großer gelber Block, wenn das METAR nicht zum gewählten Platz passt (auch Nachbarstation) oder das übernommene älter als 1 h ist; dazu „⚠ WX“ oben, auch bei geladenem, nicht übernommenem METAR.
+- Head-/Crosswind von Hand: Windrichtung, Stärke und Böen oben werden geleert, „Restore wind“ holt sie zurück. Nach Bahn- oder Platzwechsel muss neuer Wind eingegeben werden.
 
 **Takeoff**
 - DER = Ende der TORA. Reserve = TORA − Ground Roll.
